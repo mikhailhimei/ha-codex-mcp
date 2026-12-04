@@ -1,0 +1,25 @@
+name: Codex MCP
+version: "0.1.0"
+slug: codex_mcp
+description: Чат Codex для автоматизаций и сценариев Home Assistant
+url: https://github.com/mikhailhimei/ha-codex-mcp
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:creation
+panel_title: Codex
+panel_admin: true
+homeassistant_api: true
+options:
+  openai_api_key: ""
+  bridge_token: ""
+  model: ""
+schema:
+  openai_api_key: password
+  bridge_token: password
+  model: str

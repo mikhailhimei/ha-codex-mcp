@@ -1,0 +1,18 @@
+ask:
+  name: Ask Codex
+  description: Sends a task and prompt to Codex and returns the answer.
+  fields:
+    command:
+      name: Command
+      description: Optional instruction for Codex, such as summarize or translate.
+      example: Summarize in one sentence
+      selector:
+        text:
+    prompt:
+      name: Prompt
+      description: Question or text for Codex.
+      required: true
+      example: Why is the humidity higher today?
+      selector:
+        text:
+          multiline: true

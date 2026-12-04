@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#131b1d">
+  <title>Codex · Home Assistant</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">⌘</span>
+        <div><strong>Codex</strong><small>Home Assistant</small></div>
+      </div>
+      <button class="quiet" id="reset" type="button"><span aria-hidden="true">＋</span> Новый чат</button>
+    </header>
+
+    <main id="scroll-region">
+      <section id="welcome" aria-labelledby="title">
+        <span class="hero-mark" aria-hidden="true">✦</span>
+        <h1 id="title">Что настроим дома?</h1>
+        <p>Задайте вопрос или опишите, какую автоматизацию или сценарий нужно создать или изменить.</p>
+        <div class="suggestions" aria-label="Примеры запросов">
+          <button type="button" data-prompt="Покажи мои автоматизации и кратко опиши, что каждая делает.">
+            <span class="example-icon" aria-hidden="true">≋</span><span><strong>Мои автоматизации</strong><small>Посмотреть и разобраться</small></span><span class="arrow" aria-hidden="true">↗</span>
+          </button>
+          <button type="button" data-prompt="Подготовь автоматизацию для включения света при движении после заката. Сначала найди подходящие сущности.">
+            <span class="example-icon" aria-hidden="true">✦</span><span><strong>Свет по движению</strong><small>Создать автоматизацию</small></span><span class="arrow" aria-hidden="true">↗</span>
+          </button>
+          <button type="button" data-prompt="Помоги изменить существующий сценарий. Покажи доступные сценарии и спроси, какой изменить.">
+            <span class="example-icon" aria-hidden="true">▷</span><span><strong>Изменить сценарий</strong><small>Найти и отредактировать</small></span><span class="arrow" aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </section>
+      <section id="messages" aria-label="Переписка" role="log" hidden></section>
+    </main>
+
+    <footer>
+      <form id="composer">
+        <details class="command">
+          <summary>Команда <small>необязательно</small></summary>
+          <label for="command" class="visually-hidden">Команда</label>
+          <input id="command" maxlength="500" placeholder="Например, создай автоматизацию">
+        </details>
+        <div class="prompt-row">
+          <label for="prompt" class="visually-hidden">Промпт</label>
+          <textarea id="prompt" rows="2" maxlength="8000" placeholder="Напишите запрос для Codex…" required></textarea>
+          <button class="send" id="send" type="submit" aria-label="Отправить"><span aria-hidden="true">↑</span></button>
+        </div>
+      </form>
+      <p class="composer-note">Изменения сохраняются после вашей проверки.</p>
+    </footer>
+  </div>
+</body>
+</html>
