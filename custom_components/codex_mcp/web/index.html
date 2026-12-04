@@ -1,16 +1,28 @@
   <div class="workspace">
     <header class="topbar">
       <div class="brand">
-        <hass-toggle-menu aria-label="Открыть меню"></hass-toggle-menu>
+        <button class="quiet icon-button" id="ha-menu" type="button" aria-label="Меню Home Assistant" title="Меню Home Assistant">
+          <span class="burger" aria-hidden="true"></span>
+        </button>
         <span class="mark" aria-hidden="true">⌘</span>
         <div><strong>Codex</strong><small>Home Assistant</small></div>
       </div>
       <div class="top-actions">
         <button class="quiet" id="account" type="button" aria-expanded="false" aria-controls="auth-panel">Аккаунт</button>
-        <button class="quiet" id="reset" type="button"><span aria-hidden="true">＋</span> Новый чат</button>
+        <button class="quiet" id="reset" type="button" aria-label="Новый чат" title="Новый чат"><span aria-hidden="true">＋</span><span class="action-label">Новый чат</span></button>
+        <button class="quiet icon-button" id="history-toggle" type="button" aria-label="История чатов" title="История чатов" aria-expanded="false" aria-controls="history-panel">
+          <span class="burger" aria-hidden="true"></span>
+        </button>
       </div>
     </header>
 
+    <dialog id="history-panel" aria-labelledby="history-title">
+      <div class="history-header">
+        <h2 id="history-title">История чатов</h2>
+        <button class="quiet icon-button" id="history-close" type="button" aria-label="Закрыть историю">×</button>
+      </div>
+      <div id="history-list"></div>
+    </dialog>
     <main id="scroll-region">
       <section id="auth-panel" aria-labelledby="auth-title" hidden>
         <h2 id="auth-title">Аккаунт Codex</h2>

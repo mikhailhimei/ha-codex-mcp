@@ -6,8 +6,7 @@ class CodexPanel extends HTMLElement {
 
   set hass(value) {
     this.homeAssistant = value;
-    const menu = this.shadowRoot.querySelector("hass-toggle-menu");
-    if (menu) menu.hass = value;
+
   }
 
   get hass() {
@@ -18,12 +17,24 @@ class CodexPanel extends HTMLElement {
     this.toggleAttribute("narrow", Boolean(value));
   }
 
+  fitViewport = () => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const panelTop = Math.max(0, this.getBoundingClientRect().top - viewport.offsetTop);
+    this.style.setProperty("--codex-viewport", `${Math.max(0, viewport.height - panelTop)}px`);
+  };
+
   connectedCallback() {
+    this.fitViewport();
+    window.visualViewport?.addEventListener("resize", this.fitViewport);
+    window.visualViewport?.addEventListener("scroll", this.fitViewport);
     this.load();
   }
 
   disconnectedCallback() {
     this.dispose?.();
+    window.visualViewport?.removeEventListener("resize", this.fitViewport);
+    window.visualViewport?.removeEventListener("scroll", this.fitViewport);
     this.loadController?.abort();
     this.shadowRoot.replaceChildren();
   }
@@ -43,7 +54,6 @@ class CodexPanel extends HTMLElement {
       style.rel = "stylesheet";
       style.href = new URL("style.css", assets);
       this.shadowRoot.replaceChildren(style, template.content);
-      this.hass = this.homeAssistant;
       mount(this.shadowRoot, this);
     } catch (error) {
       if (!controller.signal.aborted) this.shadowRoot.textContent = error.message;
@@ -61,8 +71,28 @@ function mount(root, panel) {
   const messages = root.querySelector("#messages");
   const scrollRegion = root.querySelector("#scroll-region");
 
-  let history = [];
-  let activeRequest;
+  const historyPanel = root.querySelector("#history-panel");
+  const historyToggle = root.querySelector("#history-toggle");
+  const historyList = root.querySelector("#history-list");
+  const storageKey = panel.hass?.user?.id ? `codex-mcp:chats:v1:${panel.hass.user.id}` : null;
+  let storageFailed = false;
+  let conversations = [];
+  let current = null;
+  const requests = new Map();
+
+  if (storageKey) {
+    try {
+      const stored = JSON.parse(localStorage.getItem(storageKey));
+      if (Array.isArray(stored?.conversations)) {
+        conversations = stored.conversations.filter(chat =>
+          typeof chat.id === "string" && typeof chat.title === "string" && Array.isArray(chat.turns)
+        ).slice(0, 25);
+        current = conversations.find(chat => chat.id === stored.current) || null;
+      }
+    } catch {
+      storageFailed = true;
+    }
+  }
 
   function element(tag, value, className) {
     const node = document.createElement(tag);
@@ -82,8 +112,7 @@ function mount(root, panel) {
     const text = element("p", value);
     block.append(element("b", caption), text);
     messages.append(block);
-    scrollToLatest();
-    return {block, text};
+    return block;
   }
 
   function api(action, values = {}) {
@@ -130,7 +159,8 @@ function mount(root, panel) {
     return details;
   }
 
-  function showDraft(draft, saved, saveError) {
+  function showDraft(turn) {
+    const {draft, saved, saveError} = turn;
     const card = element("section", undefined, "draft");
     const kind = draft.kind === "automation" ? "автоматизация" : "сценарий";
     const action = draft.operation === "create" ? "Создание" : "Редактирование";
@@ -142,7 +172,7 @@ function mount(root, panel) {
     status.setAttribute("role", "status");
     if (saved) {
       apply.disabled = true;
-      apply.textContent = "Сохранено автоматически";
+      apply.textContent = turn.savedAutomatically ? "Сохранено автоматически" : "Сохранено";
       status.textContent = "Home Assistant принял конфигурацию.";
     } else if (saveError) {
       status.textContent = saveError;
@@ -153,16 +183,20 @@ function mount(root, panel) {
       status.textContent = "Сохраняю…";
       try {
         await saveDraft(draft);
+        turn.saved = true;
+        delete turn.saveError;
+        persist();
         apply.textContent = "Сохранено";
         status.textContent = "Home Assistant принял конфигурацию.";
       } catch (error) {
+        turn.saveError = error.message;
+        persist();
         status.textContent = error.message;
         apply.disabled = false;
       }
     });
     card.append(apply, status);
     messages.append(card);
-    scrollToLatest();
   }
 
   root.querySelectorAll("[data-prompt]").forEach(button => {
@@ -172,33 +206,113 @@ function mount(root, panel) {
     });
   });
 
-  root.querySelector("#reset").addEventListener("click", () => {
-    activeRequest?.abort();
-    activeRequest = undefined;
-    history = [];
+  function persist() {
+    if (!storageKey) return;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({current: current?.id, conversations}));
+      storageFailed = false;
+    } catch {
+      storageFailed = true;
+    }
+  }
+
+  function renderChat() {
     messages.replaceChildren();
-    messages.hidden = true;
-    welcome.hidden = false;
+    const turns = current?.turns || [];
+    messages.hidden = turns.length === 0;
+    welcome.hidden = !messages.hidden;
+    send.disabled = Boolean(current && requests.has(current.id));
+    for (const turn of turns) {
+      addMessage("user", "Вы", turn.question);
+      if (turn.answer !== undefined) {
+        addMessage("assistant", "Codex", turn.answer);
+        if (turn.draft) showDraft(turn);
+      } else if (turn.error) {
+        addMessage("assistant error", "Codex", turn.error);
+      } else if (requests.has(current.id)) {
+        addMessage("assistant", "Codex", "Обрабатываю запрос…");
+      } else {
+        addMessage("assistant error", "Codex", "Запрос прерван. Отправьте его ещё раз.");
+      }
+    }
+    scrollToLatest();
+  }
+
+  function renderHistory() {
+    historyList.replaceChildren();
+    if (storageFailed) historyList.append(element("p", "Браузер не сохранил историю."));
+    if (!conversations.length) historyList.append(element("p", "Здесь появятся ваши чаты."));
+    for (const chat of conversations) {
+      const button = element("button", undefined, "history-item");
+      button.type = "button";
+      if (chat === current) button.setAttribute("aria-current", "true");
+      const updated = new Date(chat.updated).toLocaleString(undefined, {
+        day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+      });
+      button.append(element("span", chat.title), element("small", updated));
+      button.addEventListener("click", () => {
+        selectChat(chat);
+        historyPanel.close();
+      });
+      historyList.append(button);
+    }
+  }
+
+  function selectChat(chat) {
+    current = chat;
     form.reset();
-    send.disabled = false;
+    persist();
+    renderChat();
+  }
+
+  root.querySelector("#ha-menu").addEventListener("click", event => {
+    event.currentTarget.dispatchEvent(new CustomEvent("hass-toggle-menu", {bubbles: true, composed: true}));
+  });
+
+  historyToggle.addEventListener("click", () => {
+    renderHistory();
+    historyPanel.showModal();
+    historyToggle.setAttribute("aria-expanded", "true");
+  });
+  root.querySelector("#history-close").addEventListener("click", () => historyPanel.close());
+  historyPanel.addEventListener("close", () => historyToggle.setAttribute("aria-expanded", "false"));
+  historyPanel.addEventListener("click", event => {
+    if (event.target !== historyPanel) return;
+    const rect = historyPanel.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right) historyPanel.close();
+  });
+
+  root.querySelector("#reset").addEventListener("click", () => {
+    selectChat(null);
     prompt.focus();
   });
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const text = prompt.value.trim();
-    if (activeRequest || !text) return;
+    if (!text || (current && requests.has(current.id))) return;
     const task = command.value.trim();
     const saveAutomatically = autoSave.checked;
-    autoSave.checked = false;
     const displayed = task ? `${task}\n\n${text}` : text;
-    const previous = history.slice(-12);
-    addMessage("user", "Вы", displayed);
-    const waiting = addMessage("assistant", "Codex", "Обрабатываю запрос…");
+    const chat = current || {
+      id: globalThis.crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`,
+      title: displayed.replace(/\s+/g, " ").slice(0, 100),
+      turns: [],
+    };
+    const previous = chat.turns.filter(turn => typeof turn.answer === "string").slice(-6)
+      .flatMap(turn => [{role: "user", text: turn.question.slice(0, 8000)},
+        {role: "assistant", text: turn.answer.slice(0, 8000)}]);
+    const turn = {question: displayed};
+    chat.turns = [...chat.turns.slice(-29), turn];
+    chat.updated = Date.now();
+    conversations = [chat, ...conversations.filter(item => item !== chat)].slice(0, 25);
+    current = chat;
+    autoSave.checked = false;
     prompt.value = "";
-    send.disabled = true;
     const controller = new AbortController();
-    activeRequest = controller;
+    requests.set(chat.id, controller);
+    persist();
+    renderChat();
     try {
       const {job} = await api("chat", {command: task, prompt: text, history: previous});
       let data;
@@ -208,35 +322,34 @@ function mount(root, panel) {
         data = await api("result", {job});
       } while (data.pending);
       if (controller.signal.aborted) return;
-      waiting.text.textContent = data.answer;
-      history = [...previous, {role: "user", text: displayed.slice(0, 8000)},
-        {role: "assistant", text: data.answer.slice(0, 8000)}];
+      turn.answer = data.answer;
       if (data.draft) {
-        let saved = false;
-        let saveError;
+        turn.draft = data.draft;
         if (saveAutomatically) {
           try {
             await saveDraft(data.draft);
-            saved = true;
+            turn.saved = true;
+            turn.savedAutomatically = true;
           } catch (error) {
-            saveError = error.message;
+            turn.saveError = error.message;
           }
         }
-        if (!controller.signal.aborted) showDraft(data.draft, saved, saveError);
       }
-      scrollToLatest();
     } catch (error) {
       if (controller.signal.aborted) return;
-      waiting.block.classList.add("error");
-      waiting.text.textContent = error.message;
-      if (!prompt.value) prompt.value = text;
+      turn.error = error.message;
+      if (current === chat && !prompt.value) prompt.value = text;
     } finally {
-      if (activeRequest === controller) {
-        activeRequest = undefined;
-        send.disabled = false;
+      requests.delete(chat.id);
+      if (!controller.signal.aborted) {
+        persist();
+        if (current === chat) renderChat();
+        if (historyPanel.open) renderHistory();
       }
     }
   });
+
+  renderChat();
 
   const account = root.querySelector("#account");
   const authPanel = root.querySelector("#auth-panel");
@@ -249,7 +362,7 @@ function mount(root, panel) {
   let authRequest = 0;
 
   panel.dispose = () => {
-    activeRequest?.abort();
+    for (const controller of requests.values()) controller.abort();
     clearTimeout(authTimer);
     ++authRequest;
   };
