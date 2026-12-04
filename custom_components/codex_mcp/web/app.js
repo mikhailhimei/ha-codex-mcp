@@ -6,6 +6,7 @@ class CodexPanel extends HTMLElement {
 
   set hass(value) {
     this.homeAssistant = value;
+    if (value) this.onHassReady?.();
 
   }
 
@@ -64,16 +65,15 @@ class CodexPanel extends HTMLElement {
 function mount(root, panel) {
   const form = root.querySelector("#composer");
   const prompt = root.querySelector("#prompt");
-  const command = root.querySelector("#command");
   const send = root.querySelector("#send");
-  const allowControl = root.querySelector("#allow-control");
-  const autoSave = root.querySelector("#auto-save");
   const welcome = root.querySelector("#welcome");
   const messages = root.querySelector("#messages");
   const scrollRegion = root.querySelector("#scroll-region");
 
   const historyPanel = root.querySelector("#history-panel");
   const historyToggle = root.querySelector("#history-toggle");
+  const footer = root.querySelector("#chat-footer");
+  let authenticated = false;
   const historyList = root.querySelector("#history-list");
   const storageKey = panel.hass?.user?.id ? `codex-mcp:chats:v1:${panel.hass.user.id}` : null;
   let storageFailed = false;
@@ -258,7 +258,7 @@ function mount(root, panel) {
       button.append(element("span", chat.title), element("small", updated));
       button.addEventListener("click", () => {
         selectChat(chat);
-        historyPanel.close();
+        closeDrawer();
       });
       historyList.append(button);
     }
@@ -275,54 +275,84 @@ function mount(root, panel) {
     event.currentTarget.dispatchEvent(new CustomEvent("hass-toggle-menu", {bubbles: true, composed: true}));
   });
 
+  const drawerKey = "codexMcpDrawer";
+  let touchStart;
+
+  function closeDrawer() {
+    if (!historyPanel.open) return;
+    historyPanel.close();
+    if (window.history.state?.[drawerKey]) window.history.back();
+  }
+
+  function onNavigation() {
+    if (!window.history.state?.[drawerKey] && historyPanel.open) historyPanel.close();
+  }
+
+  window.addEventListener("popstate", onNavigation);
+
   historyToggle.addEventListener("click", () => {
+    if (!authenticated || historyPanel.open) return;
     renderHistory();
+    if (!window.history.state?.[drawerKey]) {
+      window.history.pushState({...window.history.state, [drawerKey]: true}, "");
+    }
     historyPanel.showModal();
     historyToggle.setAttribute("aria-expanded", "true");
   });
-  root.querySelector("#history-close").addEventListener("click", () => historyPanel.close());
+  root.querySelector("#history-close").addEventListener("click", closeDrawer);
   historyPanel.addEventListener("close", () => historyToggle.setAttribute("aria-expanded", "false"));
+  historyPanel.addEventListener("cancel", event => {
+    event.preventDefault();
+    closeDrawer();
+  });
   historyPanel.addEventListener("click", event => {
     if (event.target !== historyPanel) return;
     const rect = historyPanel.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right) historyPanel.close();
+    if (event.clientX < rect.left || event.clientX > rect.right) closeDrawer();
   });
+  historyPanel.addEventListener("touchstart", event => {
+    touchStart = event.touches.length === 1 ? event.touches[0] : undefined;
+  }, {passive: true});
+  historyPanel.addEventListener("touchcancel", () => { touchStart = undefined; });
+  historyPanel.addEventListener("touchend", event => {
+    const start = touchStart;
+    const end = event.changedTouches[0];
+    touchStart = undefined;
+    if (!start || !end) return;
+    const horizontal = end.clientX - start.clientX;
+    if (horizontal > 60 && horizontal > 1.5 * Math.abs(end.clientY - start.clientY)) closeDrawer();
+  }, {passive: true});
 
   root.querySelector("#reset").addEventListener("click", () => {
     selectChat(null);
+    closeDrawer();
     prompt.focus();
   });
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const text = prompt.value.trim();
-    if (!text || (current && requests.has(current.id))) return;
-    const task = command.value.trim();
-    const saveAutomatically = autoSave.checked;
-    const canControl = allowControl.checked;
-    allowControl.checked = false;
-    const displayed = task ? `${task}\n\n${text}` : text;
+    if (!authenticated || !text || (current && requests.has(current.id))) return;
     const chat = current || {
       id: globalThis.crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`,
-      title: displayed.replace(/\s+/g, " ").slice(0, 100),
+      title: text.replace(/\s+/g, " ").slice(0, 100),
       turns: [],
     };
     const previous = chat.turns.filter(turn => typeof turn.answer === "string").slice(-6)
       .flatMap(turn => [{role: "user", text: turn.question.slice(0, 8000)},
         {role: "assistant", text: turn.answer.slice(0, 8000)}]);
-    const turn = {question: displayed};
+    const turn = {question: text};
     chat.turns = [...chat.turns.slice(-29), turn];
     chat.updated = Date.now();
     conversations = [chat, ...conversations.filter(item => item !== chat)].slice(0, 25);
     current = chat;
-    autoSave.checked = false;
     prompt.value = "";
     const controller = new AbortController();
     requests.set(chat.id, controller);
     persist();
     renderChat();
     try {
-      const {job} = await api("chat", {command: task, prompt: text, history: previous, allow_control: canControl});
+      const {job} = await api("chat", {prompt: text, history: previous, allow_control: true});
       let data;
       do {
         await new Promise(resolve => setTimeout(resolve, 1000));
@@ -334,14 +364,12 @@ function mount(root, panel) {
       turn.actions = data.actions;
       if (data.draft) {
         turn.draft = data.draft;
-        if (saveAutomatically) {
-          try {
-            await saveDraft(data.draft);
-            turn.saved = true;
-            turn.savedAutomatically = true;
-          } catch (error) {
-            turn.saveError = error.message;
-          }
+        try {
+          await saveDraft(data.draft);
+          turn.saved = true;
+          turn.savedAutomatically = true;
+        } catch (error) {
+          turn.saveError = error.message;
         }
       }
     } catch (error) {
@@ -360,7 +388,8 @@ function mount(root, panel) {
 
   renderChat();
 
-  const account = root.querySelector("#account");
+  const logout = root.querySelector("#logout");
+  const logoutStatus = root.querySelector("#logout-status");
   const authPanel = root.querySelector("#auth-panel");
   const authStatus = root.querySelector("#auth-status");
   const authAction = root.querySelector("#auth-action");
@@ -374,6 +403,8 @@ function mount(root, panel) {
     for (const controller of requests.values()) controller.abort();
     clearTimeout(authTimer);
     ++authRequest;
+    panel.onHassReady = undefined;
+    window.removeEventListener("popstate", onNavigation);
   };
 
   function showAuth(state) {
@@ -381,12 +412,16 @@ function mount(root, panel) {
     deviceCode.textContent = state.code || "";
     let label;
     authActionName = undefined;
-    if (state.state === "signed_in") {
-      authStatus.textContent = "Аккаунт ChatGPT подключён.";
-      label = "Выйти";
-      authActionName = "logout";
-    } else if (state.state === "api_key") {
-      authStatus.textContent = "Codex использует API-ключ из настроек интеграции.";
+    const wasAuthenticated = authenticated;
+    authenticated = state.state === "signed_in" || state.state === "api_key";
+    authPanel.hidden = authenticated;
+    scrollRegion.hidden = !authenticated;
+    footer.hidden = !authenticated;
+    historyToggle.hidden = !authenticated;
+    logout.hidden = state.state !== "signed_in";
+    if (authenticated) {
+      logoutStatus.hidden = true;
+      if (!wasAuthenticated) renderChat();
     } else if (state.state === "pending") {
       authStatus.textContent = state.own_session
         ? (state.code ? "Ожидаю подтверждения входа…" : "Запрашиваю код устройства…")
@@ -400,6 +435,7 @@ function mount(root, panel) {
       label = "Войти через ChatGPT";
       authActionName = "login";
     }
+    if (wasAuthenticated && !authenticated) closeDrawer();
     authAction.hidden = !label;
     authAction.textContent = label || "";
     clearTimeout(authTimer);
@@ -415,19 +451,34 @@ function mount(root, panel) {
       const state = await api(action || "status");
       if (request === authRequest) showAuth(state);
     } catch (error) {
-      if (request === authRequest) authStatus.textContent = error.message;
+      if (request !== authRequest) return;
+      if (authenticated) {
+        logoutStatus.hidden = false;
+        logoutStatus.textContent = error.message;
+      } else {
+        authStatus.textContent = error.message;
+        if (!action) {
+          authAction.hidden = false;
+          authAction.textContent = "Проверить подключение";
+        }
+      }
     }
   }
 
-  account.addEventListener("click", () => {
-    authPanel.hidden = !authPanel.hidden;
-    account.setAttribute("aria-expanded", String(!authPanel.hidden));
-    if (authPanel.hidden) clearTimeout(authTimer);
-    else {
-      scrollRegion.scrollTop = 0;
-      refreshAuth();
+  logout.addEventListener("click", async () => {
+    logout.disabled = true;
+    try {
+      await refreshAuth("logout");
+    } finally {
+      logout.disabled = false;
     }
   });
+
+  if (panel.hass) refreshAuth();
+  else panel.onHassReady = () => {
+    panel.onHassReady = undefined;
+    refreshAuth();
+  };
 
   authAction.addEventListener("click", async () => {
     authAction.disabled = true;

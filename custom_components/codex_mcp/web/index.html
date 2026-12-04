@@ -8,9 +8,7 @@
         <div><strong>Codex</strong><small>Home Assistant</small></div>
       </div>
       <div class="top-actions">
-        <button class="quiet" id="account" type="button" aria-expanded="false" aria-controls="auth-panel">Аккаунт</button>
-        <button class="quiet" id="reset" type="button" aria-label="Новый чат" title="Новый чат"><span aria-hidden="true">＋</span><span class="action-label">Новый чат</span></button>
-        <button class="quiet icon-button" id="history-toggle" type="button" aria-label="История чатов" title="История чатов" aria-expanded="false" aria-controls="history-panel">
+        <button class="quiet icon-button" id="history-toggle" type="button" aria-label="Меню Codex" title="Меню Codex" aria-expanded="false" aria-controls="history-panel" hidden>
           <span class="burger" aria-hidden="true"></span>
         </button>
       </div>
@@ -18,22 +16,30 @@
 
     <dialog id="history-panel" aria-labelledby="history-title">
       <div class="history-header">
-        <h2 id="history-title">История чатов</h2>
-        <button class="quiet icon-button" id="history-close" type="button" aria-label="Закрыть историю">×</button>
+        <h2 id="history-title">Codex</h2>
+        <button class="quiet icon-button" id="history-close" type="button" aria-label="Закрыть меню">×</button>
       </div>
-      <div id="history-list"></div>
+      <button class="quiet drawer-new" id="reset" type="button">Начать новый диалог</button>
+      <details class="history-folder">
+        <summary>История чатов</summary>
+        <div id="history-list"></div>
+      </details>
+      <div class="drawer-footer">
+        <button class="quiet logout" id="logout" type="button" hidden>Выйти из аккаунта</button>
+        <p id="logout-status" role="status" hidden></p>
+      </div>
     </dialog>
-    <main id="scroll-region">
-      <section id="auth-panel" aria-labelledby="auth-title" hidden>
-        <h2 id="auth-title">Аккаунт Codex</h2>
-        <p id="auth-status" role="status"></p>
-        <div id="device-step" hidden>
-          <p>Введите этот одноразовый код на странице OpenAI.</p>
-          <code id="device-code"></code>
-          <a class="apply" href="https://auth.openai.com/codex/device" target="_blank" rel="noopener noreferrer">Открыть вход OpenAI ↗</a>
-        </div>
-        <button class="quiet" id="auth-action" type="button" hidden></button>
-      </section>
+    <section id="auth-panel" aria-labelledby="auth-title">
+      <h2 id="auth-title">Codex</h2>
+      <p id="auth-status" role="status">Проверяю подключение…</p>
+      <div id="device-step" hidden>
+        <p>Введите этот одноразовый код на странице OpenAI.</p>
+        <code id="device-code"></code>
+        <a class="apply" href="https://auth.openai.com/codex/device" target="_blank" rel="noopener noreferrer">Открыть вход OpenAI ↗</a>
+      </div>
+      <button class="quiet" id="auth-action" type="button" hidden></button>
+    </section>
+    <main id="scroll-region" hidden>
       <section id="welcome" aria-labelledby="title">
         <span class="hero-mark" aria-hidden="true">✦</span>
         <h1 id="title">Что настроим дома?</h1>
@@ -53,24 +59,13 @@
       <section id="messages" aria-label="Переписка" role="log" hidden></section>
     </main>
 
-    <footer>
+    <footer id="chat-footer" hidden>
       <form id="composer">
-        <details class="command">
-          <summary>Команда <small>необязательно</small></summary>
-          <label for="command" class="visually-hidden">Команда</label>
-          <input id="command" maxlength="500" placeholder="Например, создай автоматизацию">
-        </details>
         <div class="prompt-row">
           <label for="prompt" class="visually-hidden">Промпт</label>
           <textarea id="prompt" rows="2" maxlength="8000" placeholder="Напишите запрос для Codex…" required></textarea>
           <button class="send" id="send" type="submit" aria-label="Отправить"><span aria-hidden="true">↑</span></button>
         </div>
-        <label class="auto-save">
-          <input id="allow-control" type="checkbox"> Разрешить действия Home Assistant
-        </label>
-        <label class="auto-save">
-          <input id="auto-save" type="checkbox"> Сохранить изменение автоматически
-        </label>
       </form>
     </footer>
   </div>
