@@ -6,12 +6,14 @@ from pathlib import Path
 import secrets
 from time import monotonic
 
+from homeassistant.core import Context
 from homeassistant.config import AUTOMATION_CONFIG_PATH, SCRIPT_CONFIG_PATH
 from homeassistant.helpers import area_registry, device_registry, entity_registry
 from homeassistant.helpers.json import json_dumps
 from homeassistant.util.yaml import load_yaml
 
 from .binary import Binary
+from .control import Control
 from .login import Login
 from .runner import CodexError, run_codex
 
@@ -73,7 +75,7 @@ class Backend:
             item["config_key"] = entry.unique_id
         return {"entities": list(inventory.values()), "configs": configs, "keys": {k: list(v) for k, v in configs.items()}}
 
-    async def ask(self, command, prompt, history=None, *, chat=False):
+    async def ask(self, command, prompt, history=None, *, chat=False, control_context=None):
         if self.slots.locked():
             raise CodexError("Codex занят. Повторите запрос через некоторое время.")
         async with self.slots:
@@ -83,14 +85,25 @@ class Backend:
                 self.active_asks += 1
             try:
                 await self.binary.ensure(self.hass)
-                snapshot = await self.snapshot() if chat else None
-                return await run_codex(
-                    self.options, command, prompt, history, snapshot, self.login.home, self.binary.path
-                )
+                snapshot = await self.snapshot() if chat or control_context else None
+                if snapshot is not None:
+                    snapshot["can_edit"] = chat
+                control = Control(self.hass, control_context) if control_context else None
+                try:
+                    return await run_codex(
+                        self.options, command, prompt, history, snapshot, self.login.home, self.binary.path, control
+                    )
+                except CodexError as err:
+                    if control and control.actions:
+                        return {
+                            "answer": f"{err} Проверьте результаты уже отправленных действий.",
+                            "actions": control.actions,
+                        }
+                    raise
             finally:
                 self.active_asks -= 1
 
-    def start(self, owner, command, prompt, history):
+    def start(self, owner, command, prompt, history, allow_control=False):
         now = monotonic()
         self.jobs = {
             key: job for key, job in self.jobs.items()
@@ -103,7 +116,9 @@ class Backend:
             del self.jobs[oldest]
         key = secrets.token_urlsafe(24)
         task = self.hass.async_create_background_task(
-            self.ask(command, prompt, history, chat=True), "Codex MCP chat"
+            self.ask(command, prompt, history, chat=True,
+                     control_context=Context(user_id=owner) if allow_control else None),
+            "Codex MCP chat"
         )
         task.add_done_callback(self.observe)
         self.jobs[key] = (owner, task, now)

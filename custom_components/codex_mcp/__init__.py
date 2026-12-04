@@ -17,10 +17,11 @@ from .const import DOMAIN
 from .runner import CodexError
 
 PANEL = "codex-mcp"
-ASSETS = "/codex_mcp_assets/v2"
+ASSETS = "/codex_mcp_assets/v3"
 SCHEMA = vol.Schema({
     vol.Optional("command", default=""): vol.All(cv.string, vol.Length(max=500)),
     vol.Required("prompt"): vol.All(cv.string, str.strip, vol.Length(min=1, max=8000)),
+    vol.Optional("allow_control", default=False): cv.boolean,
 })
 HISTORY = vol.All([
     {vol.Required("role"): vol.In(("user", "assistant")), vol.Required("text"): vol.All(str, vol.Length(max=8000))}
@@ -33,6 +34,7 @@ HISTORY = vol.All([
     vol.Optional("command", default=""): vol.All(str, vol.Length(max=500)),
     vol.Optional("prompt"): vol.All(str, str.strip, vol.Length(min=1, max=8000)),
     vol.Optional("history", default=list): HISTORY,
+    vol.Optional("allow_control", default=False): bool,
     vol.Optional("job"): vol.All(str, vol.Length(max=64)),
 })
 @websocket_api.require_admin
@@ -46,7 +48,9 @@ async def request(hass, connection, message):
     action = message["action"]
     try:
         if action == "chat" and "prompt" in message:
-            result = backend.start(user_id, message["command"], message["prompt"], message["history"])
+            result = backend.start(
+                user_id, message["command"], message["prompt"], message["history"], message["allow_control"]
+            )
         elif action == "result" and "job" in message:
             result = backend.result(user_id, message["job"])
         elif action in ("status", "login", "logout"):
@@ -91,7 +95,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if user is None or not user.is_admin:
                 raise HomeAssistantError("Действие Codex MCP доступно администраторам.")
         try:
-            return await backend.ask(call.data["command"], call.data["prompt"])
+            result = await backend.ask(
+                call.data["command"], call.data["prompt"],
+                control_context=call.context if call.data["allow_control"] else None,
+            )
+            return {key: value for key, value in result.items() if key != "draft"}
         except (CodexError, InstallError) as err:
             raise HomeAssistantError(str(err)) from err
 

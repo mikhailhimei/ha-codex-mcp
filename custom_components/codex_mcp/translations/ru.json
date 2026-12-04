@@ -23,6 +23,10 @@
         "prompt": {
           "name": "Промпт",
           "description": "Вопрос или исходный текст для Codex."
+        },
+        "allow_control": {
+          "name": "Разрешить действия Home Assistant",
+          "description": "Разрешает Codex вызывать действия Home Assistant в рамках запроса."
         }
       }
     }

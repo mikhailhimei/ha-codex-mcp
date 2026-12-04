@@ -66,6 +66,7 @@ function mount(root, panel) {
   const prompt = root.querySelector("#prompt");
   const command = root.querySelector("#command");
   const send = root.querySelector("#send");
+  const allowControl = root.querySelector("#allow-control");
   const autoSave = root.querySelector("#auto-save");
   const welcome = root.querySelector("#welcome");
   const messages = root.querySelector("#messages");
@@ -226,6 +227,11 @@ function mount(root, panel) {
       addMessage("user", "Вы", turn.question);
       if (turn.answer !== undefined) {
         addMessage("assistant", "Codex", turn.answer);
+        if (turn.actions?.length) {
+          const labels = {completed: "выполнено", error: "ошибка", unconfirmed: "не подтверждено"};
+          const items = turn.actions.map(action => `${action.service} — ${labels[action.status] || labels.unconfirmed}`);
+          messages.append(element("p", items.join(" · "), "save-status"));
+        }
         if (turn.draft) showDraft(turn);
       } else if (turn.error) {
         addMessage("assistant error", "Codex", turn.error);
@@ -293,6 +299,8 @@ function mount(root, panel) {
     if (!text || (current && requests.has(current.id))) return;
     const task = command.value.trim();
     const saveAutomatically = autoSave.checked;
+    const canControl = allowControl.checked;
+    allowControl.checked = false;
     const displayed = task ? `${task}\n\n${text}` : text;
     const chat = current || {
       id: globalThis.crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`,
@@ -314,7 +322,7 @@ function mount(root, panel) {
     persist();
     renderChat();
     try {
-      const {job} = await api("chat", {command: task, prompt: text, history: previous});
+      const {job} = await api("chat", {command: task, prompt: text, history: previous, allow_control: canControl});
       let data;
       do {
         await new Promise(resolve => setTimeout(resolve, 1000));
@@ -323,6 +331,7 @@ function mount(root, panel) {
       } while (data.pending);
       if (controller.signal.aborted) return;
       turn.answer = data.answer;
+      turn.actions = data.actions;
       if (data.draft) {
         turn.draft = data.draft;
         if (saveAutomatically) {
