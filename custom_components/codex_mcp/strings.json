@@ -2,26 +2,24 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect the Codex MCP add-on",
-        "description": "Enter the internal hostname and port 8099 from the add-on Info tab, and the bridge_token from the add-on configuration.",
-        "data": {
-          "url": "Add-on URL",
-          "token": "Bridge token"
-        }
-      },
-      "confirm": {
-        "title": "Connect Codex MCP",
-        "description": "Supervisor discovered the Codex MCP app. Confirm the connection."
+        "title": "Add Codex MCP",
+        "description": "Open Codex in the sidebar after installation and sign in with ChatGPT."
       }
     },
-    "error": {
-      "cannot_connect": "Could not connect. Check that the add-on is running and the URL and token match.",
-      "invalid_url": "Enter an HTTP or HTTPS origin with no path.",
-      "invalid_token": "Use an ASCII token of at least 32 characters."
-    },
     "abort": {
-      "already_configured": "The Codex MCP add-on is already connected.",
-      "invalid_discovery": "Update and restart the Codex MCP app."
+      "already_configured": "Codex MCP is already configured.",
+      "native_install": "Add Codex MCP from Devices & services."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Codex settings",
+        "data": {
+          "openai_api_key": "OpenAI API key (optional)",
+          "model": "Model (optional)"
+        }
+      }
     }
   }
 }

@@ -1,10 +1,19 @@
 {
-  "domain": "codex_mcp",
-  "name": "Codex MCP",
-  "codeowners": ["@mikhailhimei"],
+  "codeowners": [
+    "@mikhailhimei"
+  ],
   "config_flow": true,
+  "dependencies": [
+    "config",
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api"
+  ],
   "documentation": "https://github.com/mikhailhimei/ha-codex-mcp",
+  "domain": "codex_mcp",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "version": "0.2.0"
+  "name": "Codex MCP",
+  "version": "1.0.0"
 }

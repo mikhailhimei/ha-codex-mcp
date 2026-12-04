@@ -1,0 +1,61 @@
+  <div class="workspace">
+    <header class="topbar">
+      <div class="brand">
+        <hass-toggle-menu aria-label="Открыть меню"></hass-toggle-menu>
+        <span class="mark" aria-hidden="true">⌘</span>
+        <div><strong>Codex</strong><small>Home Assistant</small></div>
+      </div>
+      <div class="top-actions">
+        <button class="quiet" id="account" type="button" aria-expanded="false" aria-controls="auth-panel">Аккаунт</button>
+        <button class="quiet" id="reset" type="button"><span aria-hidden="true">＋</span> Новый чат</button>
+      </div>
+    </header>
+
+    <main id="scroll-region">
+      <section id="auth-panel" aria-labelledby="auth-title" hidden>
+        <h2 id="auth-title">Аккаунт Codex</h2>
+        <p id="auth-status" role="status"></p>
+        <div id="device-step" hidden>
+          <p>Введите этот одноразовый код на странице OpenAI.</p>
+          <code id="device-code"></code>
+          <a class="apply" href="https://auth.openai.com/codex/device" target="_blank" rel="noopener noreferrer">Открыть вход OpenAI ↗</a>
+        </div>
+        <button class="quiet" id="auth-action" type="button" hidden></button>
+      </section>
+      <section id="welcome" aria-labelledby="title">
+        <span class="hero-mark" aria-hidden="true">✦</span>
+        <h1 id="title">Что настроим дома?</h1>
+        <p>Задайте вопрос или опишите, какую автоматизацию или сценарий нужно создать или изменить.</p>
+        <div class="suggestions" aria-label="Примеры запросов">
+          <button type="button" data-prompt="Покажи мои автоматизации и кратко опиши, что каждая делает.">
+            <span class="example-icon" aria-hidden="true">≋</span><span><strong>Мои автоматизации</strong><small>Посмотреть и разобраться</small></span><span class="arrow" aria-hidden="true">↗</span>
+          </button>
+          <button type="button" data-prompt="Подготовь автоматизацию для включения света при движении после заката. Сначала найди подходящие сущности.">
+            <span class="example-icon" aria-hidden="true">✦</span><span><strong>Свет по движению</strong><small>Создать автоматизацию</small></span><span class="arrow" aria-hidden="true">↗</span>
+          </button>
+          <button type="button" data-prompt="Помоги изменить существующий сценарий. Покажи доступные сценарии и спроси, какой изменить.">
+            <span class="example-icon" aria-hidden="true">▷</span><span><strong>Изменить сценарий</strong><small>Найти и отредактировать</small></span><span class="arrow" aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </section>
+      <section id="messages" aria-label="Переписка" role="log" hidden></section>
+    </main>
+
+    <footer>
+      <form id="composer">
+        <details class="command">
+          <summary>Команда <small>необязательно</small></summary>
+          <label for="command" class="visually-hidden">Команда</label>
+          <input id="command" maxlength="500" placeholder="Например, создай автоматизацию">
+        </details>
+        <div class="prompt-row">
+          <label for="prompt" class="visually-hidden">Промпт</label>
+          <textarea id="prompt" rows="2" maxlength="8000" placeholder="Напишите запрос для Codex…" required></textarea>
+          <button class="send" id="send" type="submit" aria-label="Отправить"><span aria-hidden="true">↑</span></button>
+        </div>
+        <label class="auto-save">
+          <input id="auto-save" type="checkbox"> Сохранить изменение автоматически
+        </label>
+      </form>
+    </footer>
+  </div>

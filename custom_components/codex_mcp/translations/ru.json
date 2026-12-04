@@ -2,26 +2,13 @@
   "config": {
     "step": {
       "user": {
-        "title": "Подключение дополнения Codex MCP",
-        "description": "Укажите внутреннее имя дополнения с вкладки «Информация», порт 8099 и bridge_token из настроек дополнения.",
-        "data": {
-          "url": "URL дополнения",
-          "token": "Токен связи"
-        }
-      },
-      "confirm": {
-        "title": "Подключить Codex MCP",
-        "description": "Supervisor обнаружил приложение Codex MCP. Подтвердите подключение."
+        "title": "Добавить Codex MCP",
+        "description": "После установки откройте Codex в боковом меню и войдите в ChatGPT."
       }
     },
-    "error": {
-      "cannot_connect": "Проверьте, что дополнение запущено, а URL и токен совпадают.",
-      "invalid_url": "Введите HTTP- или HTTPS-адрес без пути.",
-      "invalid_token": "Введите ASCII-токен длиной от 32 символов."
-    },
     "abort": {
-      "already_configured": "Дополнение Codex MCP уже подключено.",
-      "invalid_discovery": "Обновите и перезапустите приложение Codex MCP."
+      "already_configured": "Codex MCP уже настроен.",
+      "native_install": "Добавьте Codex MCP через «Устройства и службы»."
     }
   },
   "services": {
@@ -36,6 +23,17 @@
         "prompt": {
           "name": "Промпт",
           "description": "Вопрос или исходный текст для Codex."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Параметры Codex",
+        "data": {
+          "openai_api_key": "API-ключ OpenAI (необязательно)",
+          "model": "Модель (необязательно)"
         }
       }
     }
