@@ -20,7 +20,8 @@ from runner import CodexError, run_codex
 
 LOGGER = logging.getLogger(__name__)
 WEB_DIR = Path(__file__).with_name("web")
-HA_URL = "http://supervisor/core/api"
+SUPERVISOR_URL = "http://supervisor"
+HA_URL = SUPERVISOR_URL + "/core/api"
 KINDS = ("automation", "script")
 MAX_JOBS = 24
 JOB_LIFETIME = 30 * 60
@@ -157,10 +158,30 @@ class Backend:
             finally:
                 self.active_asks -= 1
 
+    async def announce(self):
+        if not self.supervisor_token:
+            return
+        payload = {"service": "codex_mcp", "config": {"token": self.options["bridge_token"]}}
+        for delay in (0, 2, 5, 15, 30):
+            await asyncio.sleep(delay)
+            try:
+                async with self.client.post(SUPERVISOR_URL + "/discovery", json=payload) as response:
+                    if response.status == 200:
+                        return
+            except (ClientError, TimeoutError):
+                pass
+        LOGGER.warning("Supervisor did not accept Codex MCP discovery.")
+
     async def resources(self, app):
         headers = {"Authorization": f"Bearer {self.supervisor_token}"}
         async with ClientSession(headers=headers, timeout=ClientTimeout(total=12)) as self.client:
-            yield
+            discovery = asyncio.create_task(self.announce()) if self.options.get("bridge_token") else None
+            try:
+                yield
+            finally:
+                if discovery:
+                    discovery.cancel()
+                    await asyncio.gather(discovery, return_exceptions=True)
             await self.login.cancel()
             tasks = [job.task for job in self.jobs.values()]
             for task in tasks:
@@ -365,9 +386,23 @@ def create_app(backend):
     return app
 
 
+def bridge_token(options, path):
+    configured = options.get("bridge_token", "").strip()
+    if len(configured) >= 32 and configured.isascii():
+        return configured
+    if path.exists():
+        return path.read_text(encoding="ascii").strip()
+    token = secrets.token_urlsafe(32)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as stream:
+        stream.write(token)
+    return token
+
+
 if __name__ == "__main__":
     # Access URLs contain the ingress credential. Do not include them in application logs.
     options = json.loads(Path("/data/options.json").read_text(encoding="utf-8"))
+    options["bridge_token"] = bridge_token(options, Path("/data/bridge_token"))
     backend = Backend(options, os.environ.get("SUPERVISOR_TOKEN", ""))
     logging.basicConfig(level=logging.INFO)
     web.run_app(create_app(backend), host="0.0.0.0", port=8099, access_log=None)

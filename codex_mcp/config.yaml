@@ -1,5 +1,5 @@
 name: Codex MCP
-version: "0.3.0"
+version: "0.4.0"
 slug: codex_mcp
 description: Чат Codex для автоматизаций и сценариев Home Assistant
 url: https://github.com/mikhailhimei/ha-codex-mcp
@@ -15,6 +15,8 @@ panel_icon: mdi:creation
 panel_title: Codex
 panel_admin: true
 homeassistant_api: true
+discovery:
+  - codex_mcp
 options:
   openai_api_key: ""
   bridge_token: ""

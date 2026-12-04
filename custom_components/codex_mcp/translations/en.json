@@ -4,7 +4,14 @@
       "user": {
         "title": "Connect the Codex MCP add-on",
         "description": "Enter the internal hostname and port 8099 from the add-on Info tab, and the bridge_token from the add-on configuration.",
-        "data": {"url": "Add-on URL", "token": "Bridge token"}
+        "data": {
+          "url": "Add-on URL",
+          "token": "Bridge token"
+        }
+      },
+      "confirm": {
+        "title": "Connect Codex MCP",
+        "description": "Supervisor discovered the Codex MCP app. Confirm the connection."
       }
     },
     "error": {
@@ -12,6 +19,9 @@
       "invalid_url": "Enter an HTTP or HTTPS origin with no path.",
       "invalid_token": "Use an ASCII token of at least 32 characters."
     },
-    "abort": {"already_configured": "The Codex MCP add-on is already connected."}
+    "abort": {
+      "already_configured": "The Codex MCP add-on is already connected.",
+      "invalid_discovery": "Update and restart the Codex MCP app."
+    }
   }
 }

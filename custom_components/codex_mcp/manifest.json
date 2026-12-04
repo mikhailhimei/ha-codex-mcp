@@ -6,5 +6,5 @@
   "documentation": "https://github.com/mikhailhimei/ha-codex-mcp",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
