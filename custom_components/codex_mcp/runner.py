@@ -80,7 +80,7 @@ async def run_codex(options, command, prompt, history, snapshot, auth_home, bina
         if options.get("model"):
             argv.extend(["--model", options["model"]])
         argv.append("-")
-        env = cli_environment(home, codex_home)
+        env = cli_environment(home, codex_home, binary)
         if key:
             env["CODEX_API_KEY"] = key
         try:

@@ -10,9 +10,9 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 CODE = re.compile(r"[A-Z0-9]{3,8}(?:-[A-Z0-9]{3,8})+")
 
 
-def cli_environment(home, codex_home):
+def cli_environment(home, codex_home, binary):
     return {
-        "PATH": os.environ["PATH"],
+        "PATH": os.pathsep.join((str(binary.parent), os.environ["PATH"])),
         "HOME": str(home),
         "CODEX_HOME": str(codex_home),
         "LANG": "C.UTF-8",
@@ -61,7 +61,7 @@ class Login:
             async with asyncio.timeout(16 * 60):
                 proc = await asyncio.create_subprocess_exec(
                     str(self.binary), "-c", 'cli_auth_credentials_store="file"', "login", "--device-auth",
-                    env=cli_environment(self.home, self.home),
+                    env=cli_environment(self.home, self.home, self.binary),
                     stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
                 )
@@ -97,7 +97,7 @@ class Login:
     async def logout(self):
         proc = await asyncio.create_subprocess_exec(
             str(self.binary), "-c", 'cli_auth_credentials_store="file"', "logout",
-            env=cli_environment(self.home, self.home),
+            env=cli_environment(self.home, self.home, self.binary),
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL,
         )

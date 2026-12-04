@@ -133,6 +133,7 @@ class Backend:
             if action == "logout" and state["state"] == "signed_in":
                 if self.active_asks:
                     raise CodexError("Дождитесь завершения текущих запросов Codex.")
+                await self.binary.ensure(self.hass)
                 try:
                     if not await self.login.logout():
                         raise CodexError("Не удалось завершить сеанс ChatGPT.")
