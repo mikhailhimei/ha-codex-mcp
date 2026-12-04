@@ -1,3 +1,5 @@
+const HISTORY_LIMIT = 20;
+
 class CodexPanel extends HTMLElement {
   constructor() {
     super();
@@ -65,6 +67,7 @@ class CodexPanel extends HTMLElement {
 function mount(root, panel) {
   const form = root.querySelector("#composer");
   const prompt = root.querySelector("#prompt");
+  const composerStatus = root.querySelector("#composer-status");
   const send = root.querySelector("#send");
   const welcome = root.querySelector("#welcome");
   const messages = root.querySelector("#messages");
@@ -86,9 +89,11 @@ function mount(root, panel) {
       const stored = JSON.parse(localStorage.getItem(storageKey));
       if (Array.isArray(stored?.conversations)) {
         conversations = stored.conversations.filter(chat =>
-          typeof chat.id === "string" && typeof chat.title === "string" && Array.isArray(chat.turns)
-        ).slice(0, 25);
+          chat && typeof chat.id === "string" && typeof chat.title === "string" && Array.isArray(chat.turns)
+        );
+        trimHistory();
         current = conversations.find(chat => chat.id === stored.current) || null;
+        if (conversations.length !== stored.conversations.length) persist();
       }
     } catch {
       storageFailed = true;
@@ -244,6 +249,16 @@ function mount(root, panel) {
     scrollToLatest();
   }
 
+  function lastUsed(chat) {
+    return chat.lastUsed || chat.updated || 0;
+  }
+
+  function trimHistory() {
+    conversations.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || lastUsed(b) - lastUsed(a));
+    const excess = conversations.splice(HISTORY_LIMIT);
+    for (const chat of excess) requests.get(chat.id)?.abort();
+  }
+
   function renderHistory() {
     historyList.replaceChildren();
     if (storageFailed) historyList.append(element("p", "Браузер не сохранил историю."));
@@ -260,13 +275,42 @@ function mount(root, panel) {
         selectChat(chat);
         closeDrawer();
       });
-      historyList.append(button);
+      const row = element("div", undefined, "history-row");
+      const actions = element("div", undefined, "history-actions");
+      const pin = element("button", chat.pinned ? "Открепить" : "Закрепить", "quiet");
+      pin.type = "button";
+      pin.setAttribute("aria-pressed", String(Boolean(chat.pinned)));
+      pin.addEventListener("click", () => {
+        chat.pinned = !chat.pinned;
+        trimHistory();
+        persist();
+        renderHistory();
+      });
+      const remove = element("button", "Удалить", "quiet history-remove");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Удалить чат «${chat.title}»`);
+      remove.addEventListener("click", () => {
+        if (!window.confirm(`Удалить чат «${chat.title}»?`)) return;
+        requests.get(chat.id)?.abort();
+        conversations = conversations.filter(item => item !== chat);
+        if (current === chat) selectChat(null);
+        else persist();
+        renderHistory();
+      });
+      actions.append(pin, remove);
+      row.append(button, actions);
+      historyList.append(row);
     }
   }
 
   function selectChat(chat) {
     current = chat;
+    if (chat) {
+      chat.lastUsed = Date.now();
+      trimHistory();
+    }
     form.reset();
+    composerStatus.hidden = true;
     persist();
     renderChat();
   }
@@ -333,6 +377,12 @@ function mount(root, panel) {
     event.preventDefault();
     const text = prompt.value.trim();
     if (!authenticated || !text || (current && requests.has(current.id))) return;
+    if (!current && conversations.length >= HISTORY_LIMIT && conversations.every(chat => chat.pinned)) {
+      composerStatus.textContent = "Закреплены все 20 чатов. Открепите или удалите один, чтобы начать новый.";
+      composerStatus.hidden = false;
+      return;
+    }
+    composerStatus.hidden = true;
     const chat = current || {
       id: globalThis.crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`,
       title: text.replace(/\s+/g, " ").slice(0, 100),
@@ -344,7 +394,9 @@ function mount(root, panel) {
     const turn = {question: text};
     chat.turns = [...chat.turns.slice(-29), turn];
     chat.updated = Date.now();
-    conversations = [chat, ...conversations.filter(item => item !== chat)].slice(0, 25);
+    chat.lastUsed = chat.updated;
+    conversations = [chat, ...conversations.filter(item => item !== chat)];
+    trimHistory();
     current = chat;
     prompt.value = "";
     const controller = new AbortController();
