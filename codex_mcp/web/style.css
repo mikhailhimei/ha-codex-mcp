@@ -95,7 +95,12 @@ textarea::placeholder, input::placeholder { color: #a8b9b2; }
 }
 .send { flex: 0 0 44px; height: 44px; font-size: 1.5rem; }
 .send:hover, .apply:hover { background: #dbffe7; }
-.composer-note { margin: 8px 0 12px; text-align: center; color: var(--muted); font-size: .72rem; }
+.auto-save {
+  display: flex; align-items: center; gap: 7px; margin-top: 8px;
+  color: var(--muted); font-size: .8rem; width: fit-content; min-height: 30px;
+}
+.auto-save input { margin: 0; accent-color: var(--mint); }
+footer { margin-bottom: 10px; }
 #messages { width: min(100% - 32px, 780px); margin: auto; padding: 22px 0; }
 .message { margin-bottom: 18px; }
 .message b { color: #bad4c6; display: block; margin-bottom: 6px; font-size: .78rem; }

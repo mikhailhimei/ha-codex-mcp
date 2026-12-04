@@ -2,6 +2,7 @@ const form = document.querySelector("#composer");
 const prompt = document.querySelector("#prompt");
 const command = document.querySelector("#command");
 const send = document.querySelector("#send");
+const autoSave = document.querySelector("#auto-save");
 const welcome = document.querySelector("#welcome");
 const messages = document.querySelector("#messages");
 const scrollRegion = document.querySelector("#scroll-region");
@@ -56,7 +57,7 @@ function configDetails(title, config, open) {
   return details;
 }
 
-function showDraft(draft, job) {
+function showDraft(draft, job, saved, saveError) {
   const card = element("section", undefined, "draft");
   const kind = draft.kind === "automation" ? "автоматизация" : "сценарий";
   const action = draft.operation === "create" ? "Создание" : "Редактирование";
@@ -66,6 +67,13 @@ function showDraft(draft, job) {
   const apply = element("button", "Сохранить в Home Assistant", "apply");
   const status = element("p", "", "save-status");
   status.setAttribute("role", "status");
+  if (saved) {
+    apply.disabled = true;
+    apply.textContent = "Сохранено автоматически";
+    status.textContent = "Home Assistant принял конфигурацию.";
+  } else if (saveError) {
+    status.textContent = saveError;
+  }
   apply.type = "button";
   apply.addEventListener("click", async () => {
     apply.disabled = true;
@@ -108,6 +116,8 @@ form.addEventListener("submit", async event => {
   const text = prompt.value.trim();
   if (activeRequest || !text) return;
   const task = command.value.trim();
+  const saveAutomatically = autoSave.checked;
+  autoSave.checked = false;
   const displayed = task ? `${task}\n\n${text}` : text;
   const previous = history.slice(-12);
   addMessage("user", "Вы", displayed);
@@ -118,7 +128,7 @@ form.addEventListener("submit", async event => {
   activeRequest = controller;
   try {
     const {job} = await api("chat", {
-      body: {command: task, prompt: text, history: previous},
+      body: {command: task, prompt: text, history: previous, auto_save: saveAutomatically},
       signal: controller.signal,
     });
     let data;
@@ -129,7 +139,7 @@ form.addEventListener("submit", async event => {
     waiting.text.textContent = data.answer;
     history = [...previous, {role: "user", text: displayed.slice(0, 8000)},
       {role: "assistant", text: data.answer.slice(0, 8000)}];
-    if (data.draft) showDraft(data.draft, job);
+    if (data.draft) showDraft(data.draft, job, data.saved, data.save_error);
     scrollToLatest();
   } catch (error) {
     if (controller.signal.aborted) return;

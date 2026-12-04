@@ -7,6 +7,7 @@ import sys
 from typing import Literal
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 snapshot_path, draft_path = map(Path, sys.argv[1:])
 snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
@@ -15,15 +16,19 @@ mcp = FastMCP("home_assistant")
 Kind = Literal["automation", "script"]
 
 
-@mcp.tool()
-def list_entities(query: str = "", offset: int = 0) -> dict:
-    """Find Home Assistant entities by ID or display name. Returns up to 100 per page."""
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def list_entities(query: str = "", offset: int = 0, domain: str = "", area: str = "") -> dict:
+    """Find HA entities by ID or name, with optional domain (light, media_player, tts) and room filters."""
     needle = query.casefold().strip()
+    domain = domain.casefold().strip()
+    area = area.casefold().strip()
     if offset < 0:
         raise ValueError("offset must be non-negative")
     entities = [
         item for item in snapshot["entities"]
-        if needle in f"{item['entity_id']} {item['name']}".casefold()
+        if (not domain or item["entity_id"].partition(".")[0] == domain)
+        and area in item.get("area", "").casefold()
+        and needle in f"{item['entity_id']} {item['name']} {item.get('area', '')}".casefold()
     ]
     return {
         "entities": entities[offset:offset + 100],
@@ -31,7 +36,7 @@ def list_entities(query: str = "", offset: int = 0) -> dict:
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
 def get_config(kind: Kind, key: str) -> dict:
     """Read an editable automation or script, using the config_key from list_entities."""
     config = snapshot["configs"][kind].get(key)

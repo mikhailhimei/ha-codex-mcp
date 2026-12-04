@@ -80,16 +80,25 @@ class Backend:
                 await ws.send_json({"type": "auth", "access_token": self.supervisor_token})
                 if (await ws.receive_json())["type"] != "auth_ok":
                     raise RequestError("Supervisor не разрешил доступ к реестру Home Assistant.", 502)
-                await ws.send_json({"id": 1, "type": "config/entity_registry/list"})
-                result = await ws.receive_json()
-                if not result.get("success"):
-                    raise RequestError("Не удалось прочитать реестр Home Assistant.", 502)
-                return result["result"]
+                registries = []
+                for index, name in enumerate(("entity", "device", "area"), start=1):
+                    await ws.send_json({"id": index, "type": f"config/{name}_registry/list"})
+                    result = await ws.receive_json()
+                    if result.get("id") != index or not result.get("success"):
+                        if name == "entity":
+                            raise RequestError("Не удалось прочитать реестр сущностей Home Assistant.", 502)
+                        registries.append([])
+                    else:
+                        registries.append(result["result"])
+                return registries
         except (ClientError, TimeoutError, ValueError, TypeError, KeyError) as err:
             raise RequestError("Не удалось прочитать реестр Home Assistant.", 502) from err
 
     async def snapshot(self):
-        states, registry = await asyncio.gather(self.core("/states"), self.registry())
+        states, registries = await asyncio.gather(self.core("/states"), self.registry())
+        registry, devices, areas = registries
+        device_areas = {device["id"]: device.get("area_id") for device in devices}
+        area_names = {area["area_id"]: area["name"] for area in areas}
         entities = {
             state["entity_id"]: {
                 "entity_id": state["entity_id"],
@@ -103,16 +112,20 @@ class Backend:
         for entry in registry:
             entity_id = entry["entity_id"]
             kind = entity_id.partition(".")[0]
+            item = entities.get(entity_id)
+            if item is not None:
+                area_id = entry.get("area_id") or device_areas.get(entry.get("device_id"))
+                if area_id in area_names:
+                    item["area"] = area_names[area_id]
             if kind not in KINDS or entry["platform"] != kind:
                 continue
             key = entry["unique_id"]
             if not key:
                 continue
             keys[kind].add(key)
-            item = entities.setdefault(entity_id, {
-                "entity_id": entity_id,
-                "name": entry.get("name") or entry.get("original_name") or entity_id,
-            })
+            if item is None:
+                item = {"entity_id": entity_id, "name": entry.get("name") or entry.get("original_name") or entity_id}
+                entities[entity_id] = item
             pending.append((kind, key, item))
 
         async def load(kind, key, item):
@@ -225,6 +238,9 @@ class Backend:
     async def start(self, request):
         owner = self.ingress_user(request)
         body, command, prompt = await self.fields(request)
+        auto_save = body.get("auto_save", False)
+        if not isinstance(auto_save, bool):
+            raise RequestError("Параметр автоматического сохранения должен быть логическим.")
         history = body.get("history", [])
         if not isinstance(history, list) or len(history) > 12 or any(
             not isinstance(turn, dict)
@@ -247,10 +263,23 @@ class Backend:
                 raise RequestError("Очередь чата заполнена.", 429)
             del self.jobs[oldest]
         key = secrets.token_urlsafe(24)
-        task = asyncio.create_task(self.ask(command, prompt, history, chat=True))
+        task = asyncio.create_task(self.chat_result(command, prompt, history, auto_save))
         task.add_done_callback(self.observe_task)
         self.jobs[key] = Job(owner, task, now + JOB_LIFETIME)
         return web.json_response({"job": key}, status=202)
+
+    async def chat_result(self, command, prompt, history, auto_save):
+        result = await self.ask(command, prompt, history, chat=True)
+        draft = result.get("draft")
+        if auto_save and draft:
+            async with self.write_lock:
+                try:
+                    await self.save_draft(draft)
+                except RequestError as err:
+                    result["save_error"] = str(err)
+                else:
+                    result["saved"] = True
+        return result
 
     @staticmethod
     def observe_task(task):
@@ -276,7 +305,14 @@ class Backend:
             raise RequestError("Ожидался JSON.", 415)
         if not job.task.done():
             raise RequestError("Проект ещё не готов.", 409)
-        draft = job.task.result().get("draft")
+        result = job.task.result()
+        async with self.write_lock:
+            if not job.applied and not result.get("saved"):
+                await self.save_draft(result.get("draft"))
+                job.applied = True
+        return web.json_response({"saved": True})
+
+    async def save_draft(self, draft):
         if not draft:
             raise RequestError("В этом ответе нет проекта.")
         kind, key, config = draft["kind"], draft["key"], draft["after"]
@@ -287,15 +323,10 @@ class Backend:
         ):
             raise RequestError("Недопустимый ключ или конфигурация.")
         path = self.config_path(kind, key)
-        async with self.write_lock:
-            if job.applied:
-                return web.json_response({"saved": True})
-            current = await self.core(path, missing=True)
-            if current != draft["before"]:
-                raise RequestError("Конфигурация изменилась. Подготовьте новый проект.", 409)
-            await self.core(path, "POST", config)
-            job.applied = True
-        return web.json_response({"saved": True})
+        current = await self.core(path, missing=True)
+        if current != draft["before"]:
+            raise RequestError("Конфигурация изменилась. Подготовьте новый проект.", 409)
+        await self.core(path, "POST", config)
 
 
 @web.middleware
