@@ -1,5 +1,5 @@
 name: Codex MCP
-version: "0.1.0"
+version: "0.2.0"
 slug: codex_mcp
 description: Чат Codex для автоматизаций и сценариев Home Assistant
 url: https://github.com/mikhailhimei/ha-codex-mcp

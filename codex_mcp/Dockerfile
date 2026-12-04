@@ -7,7 +7,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN python3 -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
-COPY server.py runner.py mcp_server.py ./
+COPY server.py runner.py mcp_server.py login.py ./
 COPY web/ ./web/
 EXPOSE 8099
 CMD ["/opt/venv/bin/python", "/app/server.py"]

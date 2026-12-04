@@ -131,3 +131,23 @@ textarea::placeholder, input::placeholder { color: #a8b9b2; }
   #welcome > p { margin: 10px auto 16px; }
   .topbar { padding-block: 10px; }
 }
+
+.top-actions { display: flex; gap: 6px; }
+#auth-panel {
+  width: min(100% - 32px, 780px); margin: 14px auto 0; padding: 14px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--panel);
+}
+#auth-panel h2 { margin: 0; font-size: 1rem; }
+#auth-panel p { margin: 8px 0; color: var(--muted); font-size: .9rem; }
+#device-step { margin-bottom: 10px; }
+#device-step code, #device-step a { display: inline-block; margin: 4px 7px 4px 0; }
+#device-step code {
+  padding: 10px; border-radius: 8px; color: var(--mint); background: #14221f;
+  font-size: 1rem; user-select: all;
+}
+#device-step a { text-decoration: none; }
+@media (max-width: 375px) {
+  .topbar { padding-inline: 10px; }
+  .top-actions .quiet { padding-inline: 8px; }
+  .brand { gap: 7px; }
+}

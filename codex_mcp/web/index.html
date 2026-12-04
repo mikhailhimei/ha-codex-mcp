@@ -15,10 +15,23 @@
         <span class="mark" aria-hidden="true">⌘</span>
         <div><strong>Codex</strong><small>Home Assistant</small></div>
       </div>
-      <button class="quiet" id="reset" type="button"><span aria-hidden="true">＋</span> Новый чат</button>
+      <div class="top-actions">
+        <button class="quiet" id="account" type="button" aria-expanded="false" aria-controls="auth-panel">Аккаунт</button>
+        <button class="quiet" id="reset" type="button"><span aria-hidden="true">＋</span> Новый чат</button>
+      </div>
     </header>
 
     <main id="scroll-region">
+      <section id="auth-panel" aria-labelledby="auth-title" hidden>
+        <h2 id="auth-title">Аккаунт Codex</h2>
+        <p id="auth-status" role="status"></p>
+        <div id="device-step" hidden>
+          <p>Введите этот одноразовый код на странице OpenAI.</p>
+          <code id="device-code"></code>
+          <a class="apply" href="https://auth.openai.com/codex/device" target="_blank" rel="noopener noreferrer">Открыть вход OpenAI ↗</a>
+        </div>
+        <button class="quiet" id="auth-action" type="button" hidden></button>
+      </section>
       <section id="welcome" aria-labelledby="title">
         <span class="hero-mark" aria-hidden="true">✦</span>
         <h1 id="title">Что настроим дома?</h1>

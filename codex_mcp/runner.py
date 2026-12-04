@@ -8,22 +8,25 @@ import signal
 import sys
 import tempfile
 
+from login import AUTH_HOME, cli_environment
+
 
 class CodexError(Exception):
     """A request could not be completed."""
 
 
-async def run_codex(options, command, prompt, history=None, snapshot=None):
+async def run_codex(options, command, prompt, history=None, snapshot=None, auth_home=AUTH_HOME):
     key = options.get("openai_api_key", "").strip()
-    if not key:
-        raise CodexError("Добавьте ключ OpenAI API в параметры дополнения.")
+    if not key and not (auth_home / "auth.json").is_file():
+        raise CodexError("Откройте панель Codex и войдите через ChatGPT.")
 
     with tempfile.TemporaryDirectory(prefix="ha-codex-") as directory:
         root = Path(directory)
         home = root / "home"
         cwd = root / "work"
-        codex_home = home / ".codex"
-        codex_home.mkdir(parents=True)
+        home.mkdir()
+        codex_home = home / ".codex" if key else auth_home
+        overrides = ['-c', 'cli_auth_credentials_store="file"']
         cwd.mkdir()
         answer_file = root / "answer.txt"
         draft_file = root / "draft.json"
@@ -31,15 +34,14 @@ async def run_codex(options, command, prompt, history=None, snapshot=None):
             snapshot_file = root / "snapshot.json"
             snapshot_file.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
             mcp_script = Path(__file__).with_name("mcp_server.py")
-            (codex_home / "config.toml").write_text(
-                "[mcp_servers.home_assistant]\n"
-                f"command = {json.dumps(sys.executable)}\n"
-                f"args = {json.dumps([str(mcp_script), str(snapshot_file), str(draft_file)])}\n"
-                "startup_timeout_sec = 20\n"
-                "tool_timeout_sec = 30\n"
-                "required = true\n",
-                encoding="utf-8",
-            )
+            args = json.dumps([str(mcp_script), str(snapshot_file), str(draft_file)])
+            overrides.extend([
+                "-c", f"mcp_servers.home_assistant.command={json.dumps(sys.executable)}",
+                "-c", f"mcp_servers.home_assistant.args={args}",
+                "-c", "mcp_servers.home_assistant.startup_timeout_sec=20",
+                "-c", "mcp_servers.home_assistant.tool_timeout_sec=30",
+                "-c", "mcp_servers.home_assistant.required=true",
+            ])
 
         request = (
             "Ты помощник по Home Assistant. Отвечай на языке пользователя. "
@@ -64,17 +66,16 @@ async def run_codex(options, command, prompt, history=None, snapshot=None):
         )
 
         argv = [
-            "codex", "--disable", "shell_tool", "-a", "never", "exec", "--sandbox", "read-only",
+            "codex", *overrides, "--disable", "shell_tool", "-a", "never", "exec", "--sandbox", "read-only",
             "--skip-git-repo-check", "--ephemeral", "--color", "never",
             "--output-last-message", str(answer_file),
         ]
         if options.get("model"):
             argv.extend(["--model", options["model"]])
         argv.append("-")
-        env = {
-            "PATH": os.environ["PATH"], "HOME": str(home), "CODEX_HOME": str(codex_home),
-            "CODEX_API_KEY": key, "LANG": "C.UTF-8",
-        }
+        env = cli_environment(home, codex_home)
+        if key:
+            env["CODEX_API_KEY"] = key
         try:
             proc = await asyncio.create_subprocess_exec(
                 *argv, cwd=cwd, env=env, start_new_session=True,
@@ -97,7 +98,10 @@ async def run_codex(options, command, prompt, history=None, snapshot=None):
         if proc.returncode or not answer_file.exists():
             diagnostic = stderr.decode(errors="replace").lower()
             if "401" in diagnostic or "invalid_api_key" in diagnostic:
-                message = "OpenAI отклонил API-ключ. Проверьте параметры дополнения."
+                message = (
+                    "OpenAI отклонил API-ключ. Проверьте параметры дополнения." if key
+                    else "Сеанс ChatGPT недействителен. Выйдите из аккаунта в панели Codex и войдите снова."
+                )
             elif "429" in diagnostic:
                 message = "OpenAI вернул ограничение частоты или исчерпанную квоту."
             elif "sandbox" in diagnostic or "bwrap" in diagnostic:

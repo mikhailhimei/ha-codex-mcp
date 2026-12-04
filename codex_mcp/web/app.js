@@ -143,3 +143,75 @@ form.addEventListener("submit", async event => {
     }
   }
 });
+
+const account = document.querySelector("#account");
+const authPanel = document.querySelector("#auth-panel");
+const authStatus = document.querySelector("#auth-status");
+const authAction = document.querySelector("#auth-action");
+const deviceStep = document.querySelector("#device-step");
+const deviceCode = document.querySelector("#device-code");
+let authTimer;
+let authActionName;
+let authRequest = 0;
+
+function showAuth(state) {
+  deviceStep.hidden = !state.code;
+  deviceCode.textContent = state.code || "";
+  let label;
+  authActionName = undefined;
+  if (state.state === "signed_in") {
+    authStatus.textContent = "Аккаунт ChatGPT подключён.";
+    label = "Выйти";
+    authActionName = "logout";
+  } else if (state.state === "api_key") {
+    authStatus.textContent = "Codex использует API-ключ из настроек приложения.";
+  } else if (state.state === "pending") {
+    authStatus.textContent = state.own_session
+      ? (state.code ? "Ожидаю подтверждения входа…" : "Запрашиваю код устройства…")
+      : "Другой администратор уже выполняет вход.";
+    if (state.own_session) {
+      label = "Отменить вход";
+      authActionName = "logout";
+    }
+  } else {
+    authStatus.textContent = state.error || "Войдите через ChatGPT, чтобы начать работу с Codex.";
+    label = "Войти через ChatGPT";
+    authActionName = "login";
+  }
+  authAction.hidden = !label;
+  authAction.textContent = label || "";
+  clearTimeout(authTimer);
+  if (state.state === "pending" && !authPanel.hidden) {
+    authTimer = setTimeout(refreshAuth, 1500);
+  }
+}
+
+async function refreshAuth(action) {
+  const request = ++authRequest;
+  clearTimeout(authTimer);
+  try {
+    const state = action ? await api(`auth/${action}`, {body: {}}) : await api("auth");
+    if (request === authRequest) showAuth(state);
+  } catch (error) {
+    if (request === authRequest) authStatus.textContent = error.message;
+  }
+}
+
+account.addEventListener("click", () => {
+  authPanel.hidden = !authPanel.hidden;
+  account.setAttribute("aria-expanded", String(!authPanel.hidden));
+  if (authPanel.hidden) clearTimeout(authTimer);
+  else {
+    scrollRegion.scrollTop = 0;
+    refreshAuth();
+  }
+});
+
+authAction.addEventListener("click", async () => {
+  authAction.disabled = true;
+  try {
+    await refreshAuth(authActionName);
+  } finally {
+    authAction.disabled = false;
+  }
+});

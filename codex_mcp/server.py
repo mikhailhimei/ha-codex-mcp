@@ -15,6 +15,7 @@ from urllib.parse import quote
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, web
 
+from login import Login
 from runner import CodexError, run_codex
 
 LOGGER = logging.getLogger(__name__)
@@ -42,6 +43,8 @@ class Job:
 class Backend:
     def __init__(self, options, supervisor_token):
         self.options = options
+        self.login = Login(options.get("openai_api_key", ""))
+        self.active_asks = 0
         self.supervisor_token = supervisor_token
         self.jobs = {}
         self.slots = asyncio.Semaphore(2)
@@ -131,13 +134,21 @@ class Backend:
 
     async def ask(self, command, prompt, history=None, chat=False):
         async with self.capacity():
-            snapshot = await self.snapshot() if chat else None
-            return await run_codex(self.options, command, prompt, history, snapshot)
+            async with self.login.lock:
+                if not self.login.api_key and not self.login.signed_in:
+                    raise CodexError("Откройте панель Codex и войдите через ChatGPT.")
+                self.active_asks += 1
+            try:
+                snapshot = await self.snapshot() if chat else None
+                return await run_codex(self.options, command, prompt, history, snapshot, self.login.home)
+            finally:
+                self.active_asks -= 1
 
     async def resources(self, app):
         headers = {"Authorization": f"Bearer {self.supervisor_token}"}
         async with ClientSession(headers=headers, timeout=ClientTimeout(total=12)) as self.client:
             yield
+            await self.login.cancel()
             tasks = [job.task for job in self.jobs.values()]
             for task in tasks:
                 task.cancel()
@@ -164,6 +175,33 @@ class Backend:
         if request.remote != "172.30.32.2" or not user:
             raise RequestError("Откройте Codex через боковое меню Home Assistant.", 403)
         return user
+
+    async def auth(self, request):
+        user = self.ingress_user(request)
+        return web.json_response(self.login.status(user))
+
+    async def change_auth(self, request):
+        user = self.ingress_user(request)
+        if request.content_type != "application/json":
+            raise RequestError("Ожидался JSON.", 415)
+        action = request.match_info["action"]
+        async with self.login.lock:
+            state = self.login.status(user)
+            if action == "login":
+                return web.json_response(self.login.start(user))
+            if state["state"] == "pending":
+                if not state["own_session"]:
+                    raise RequestError("Вход уже запустил другой администратор.", 409)
+                await self.login.cancel()
+            elif state["state"] == "signed_in":
+                if self.active_asks:
+                    raise RequestError("Дождитесь завершения текущих запросов Codex.", 409)
+                try:
+                    if not await self.login.logout():
+                        raise RequestError("Не удалось завершить сеанс ChatGPT.", 502)
+                except (OSError, TimeoutError) as err:
+                    raise RequestError("Не удалось завершить сеанс ChatGPT.", 502) from err
+            return web.json_response(self.login.status(user))
 
     async def asset(self, request):
         self.ingress_user(request)
@@ -286,6 +324,8 @@ def create_app(backend):
     app.cleanup_ctx.append(backend.resources)
     app.router.add_get("/", backend.asset)
     app.router.add_get(r"/{name:app\.js|style\.css}", backend.asset)
+    app.router.add_get("/api/auth", backend.auth)
+    app.router.add_post(r"/api/auth/{action:login|logout}", backend.change_auth)
     app.router.add_get("/api/health", backend.bridge_health)
     app.router.add_post("/api/ask", backend.bridge)
     app.router.add_post("/api/chat", backend.start)
