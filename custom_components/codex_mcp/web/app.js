@@ -241,7 +241,10 @@ function mount(root, panel) {
       } else if (turn.error) {
         addMessage("assistant error", "Codex", turn.error);
       } else if (requests.has(current.id)) {
-        addMessage("assistant", "Codex", "Обрабатываю запрос…");
+        const pending = addMessage("assistant", "Codex", "Обрабатываю запрос…");
+        const indicator = element("span", undefined, "pending-spinner");
+        indicator.setAttribute("aria-hidden", "true");
+        pending.querySelector("p").append(indicator);
       } else {
         addMessage("assistant error", "Codex", "Запрос прерван. Отправьте его ещё раз.");
       }

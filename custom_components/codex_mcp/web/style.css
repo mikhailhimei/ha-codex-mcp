@@ -114,6 +114,16 @@ footer { margin-bottom: 10px; }
   background: #1d302c; border: 1px solid #37534a; border-radius: 16px 16px 16px 4px;
 }
 .message.assistant p { line-height: 1.6; }
+.pending-spinner {
+  display: inline-block; width: .75em; height: .75em; margin-inline-start: .45em;
+  vertical-align: -.05em; border: 2px solid var(--line);
+  border-inline-end-color: var(--mint); border-radius: 50%;
+  animation: spin-pending .8s linear infinite;
+}
+@keyframes spin-pending { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .pending-spinner { animation: none; }
+}
 .message.error p { color: #ffbdb3; }
 .draft {
   border: 1px solid #51695d; border-radius: 16px; padding: 14px;

@@ -17,7 +17,7 @@ from .const import DOMAIN
 from .runner import CodexError
 
 PANEL = "codex-mcp"
-ASSETS = "/codex_mcp_assets/v5"
+ASSETS = "/codex_mcp_assets/v6"
 SCHEMA = vol.Schema({
     vol.Optional("command", default=""): vol.All(cv.string, vol.Length(max=500)),
     vol.Required("prompt"): vol.All(cv.string, str.strip, vol.Length(min=1, max=8000)),
