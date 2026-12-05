@@ -18,11 +18,19 @@
         <h2 id="history-title">Codex</h2>
         <button class="quiet icon-button" id="history-close" type="button" aria-label="Закрыть меню">×</button>
       </div>
-      <button class="quiet drawer-new" id="reset" type="button">Начать новый диалог</button>
-      <section class="history-section" aria-labelledby="history-heading">
-        <h3 id="history-heading">История чатов</h3>
-        <div id="history-list"></div>
-      </section>
+      <button class="quiet drawer-new" id="reset" type="button">
+        <span class="new-chat-icon" aria-hidden="true">✎</span> Начать новый диалог
+      </button>
+      <div class="history-section" id="history-scroll">
+        <section id="pinned-chats" aria-labelledby="pinned-heading" hidden>
+          <h3 id="pinned-heading">Закреплённые</h3>
+          <div id="pinned-list"></div>
+        </section>
+        <section aria-labelledby="recent-heading">
+          <h3 id="recent-heading">Недавние</h3>
+          <div id="history-list"></div>
+        </section>
+      </div>
       <div class="drawer-footer">
         <button class="logout" id="logout" type="button" hidden>Выйти из аккаунта</button>
         <p id="logout-status" role="status" hidden></p>
@@ -38,34 +46,36 @@
       </div>
       <button class="quiet" id="auth-action" type="button" hidden></button>
     </section>
-    <main id="scroll-region" hidden>
-      <section id="welcome" aria-labelledby="title">
-        <span class="hero-mark" aria-hidden="true">✦</span>
-        <h1 id="title">Что настроим дома?</h1>
-        <p>Задайте вопрос или опишите, какую автоматизацию или сценарий нужно создать или изменить.</p>
-        <div class="suggestions" aria-label="Примеры запросов">
-          <button type="button" data-prompt="Покажи мои автоматизации и кратко опиши, что каждая делает.">
-            <span class="example-icon" aria-hidden="true">≋</span><span><strong>Мои автоматизации</strong><small>Посмотреть и разобраться</small></span><span class="arrow" aria-hidden="true">↗</span>
-          </button>
-          <button type="button" data-prompt="Подготовь автоматизацию для включения света при движении после заката. Сначала найди подходящие сущности.">
-            <span class="example-icon" aria-hidden="true">✦</span><span><strong>Свет по движению</strong><small>Создать автоматизацию</small></span><span class="arrow" aria-hidden="true">↗</span>
-          </button>
-          <button type="button" data-prompt="Помоги изменить существующий сценарий. Покажи доступные сценарии и спроси, какой изменить.">
-            <span class="example-icon" aria-hidden="true">▷</span><span><strong>Изменить сценарий</strong><small>Найти и отредактировать</small></span><span class="arrow" aria-hidden="true">↗</span>
-          </button>
-        </div>
-      </section>
-      <section id="messages" aria-label="Переписка" role="log" hidden></section>
-    </main>
+    <div id="chat-surface" hidden>
+      <main id="scroll-region">
+        <section id="welcome" aria-labelledby="title">
+          <span class="hero-mark" aria-hidden="true">✦</span>
+          <h1 id="title">Что настроим дома?</h1>
+          <p>Задайте вопрос или опишите, какую автоматизацию или сценарий нужно создать или изменить.</p>
+          <div class="suggestions" aria-label="Примеры запросов">
+            <button type="button" data-prompt="Покажи мои автоматизации и кратко опиши, что каждая делает.">
+              <span class="example-icon" aria-hidden="true">≋</span><span><strong>Мои автоматизации</strong><small>Посмотреть и разобраться</small></span><span class="arrow" aria-hidden="true">↗</span>
+            </button>
+            <button type="button" data-prompt="Подготовь автоматизацию для включения света при движении после заката. Сначала найди подходящие сущности.">
+              <span class="example-icon" aria-hidden="true">✦</span><span><strong>Свет по движению</strong><small>Создать автоматизацию</small></span><span class="arrow" aria-hidden="true">↗</span>
+            </button>
+            <button type="button" data-prompt="Помоги изменить существующий сценарий. Покажи доступные сценарии и спроси, какой изменить.">
+              <span class="example-icon" aria-hidden="true">▷</span><span><strong>Изменить сценарий</strong><small>Найти и отредактировать</small></span><span class="arrow" aria-hidden="true">↗</span>
+            </button>
+          </div>
+        </section>
+        <section id="messages" aria-label="Переписка" role="log" hidden></section>
+      </main>
 
-    <footer id="chat-footer" hidden>
-      <form id="composer">
-        <div class="prompt-row">
-          <label for="prompt" class="visually-hidden">Промпт</label>
-          <textarea id="prompt" rows="2" maxlength="8000" placeholder="Напишите запрос для Codex…" required></textarea>
-          <button class="send" id="send" type="submit" aria-label="Отправить"><span class="send-plane" aria-hidden="true"></span></button>
-        </div>
-        <p id="composer-status" role="status" hidden></p>
-      </form>
-    </footer>
+      <footer>
+        <form id="composer">
+          <div class="prompt-row">
+            <label for="prompt" class="visually-hidden">Промпт</label>
+            <textarea id="prompt" rows="2" maxlength="8000" placeholder="Напишите запрос для Codex…" required></textarea>
+            <button class="send" id="send" type="submit" aria-label="Отправить"><span class="send-plane" aria-hidden="true"></span></button>
+          </div>
+          <p id="composer-status" role="status" hidden></p>
+        </form>
+      </footer>
+    </div>
   </div>

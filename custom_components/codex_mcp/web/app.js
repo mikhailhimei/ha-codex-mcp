@@ -75,9 +75,12 @@ function mount(root, panel) {
 
   const historyPanel = root.querySelector("#history-panel");
   const historyToggle = root.querySelector("#history-toggle");
-  const footer = root.querySelector("#chat-footer");
+  const chatSurface = root.querySelector("#chat-surface");
   let authenticated = false;
   const historyList = root.querySelector("#history-list");
+  const historyScroll = root.querySelector("#history-scroll");
+  const pinnedChats = root.querySelector("#pinned-chats");
+  const pinnedList = root.querySelector("#pinned-list");
   const storageKey = panel.hass?.user?.id ? `codex-mcp:chats:v1:${panel.hass.user.id}` : null;
   let storageFailed = false;
   let conversations = [];
@@ -273,11 +276,35 @@ function mount(root, panel) {
     if (restoreFocus) trigger.focus();
   }
 
+  function positionHistoryActions() {
+    if (!openHistoryActions) return;
+    const {actions, trigger} = openHistoryActions;
+    const anchor = trigger.getBoundingClientRect();
+    const list = historyScroll.getBoundingClientRect();
+    if (anchor.bottom <= list.top || anchor.top >= list.bottom) {
+      closeHistoryActions();
+      return;
+    }
+    const drawer = historyPanel.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const bottom = Math.min(drawer.bottom, viewport ? viewport.offsetTop + viewport.height : window.innerHeight);
+    const top = Math.max(drawer.top, viewport?.offsetTop ?? 0) + 8;
+    actions.style.maxHeight = `${Math.max(0, bottom - top - 8)}px`;
+    const menu = actions.getBoundingClientRect();
+    const left = Math.max(drawer.left + 8, Math.min(anchor.right, drawer.right - 8) - menu.width);
+    const below = anchor.bottom + 4;
+    const preferredTop = below + menu.height <= bottom - 8 ? below : anchor.top - menu.height - 4;
+    actions.style.left = `${left}px`;
+    actions.style.top = `${Math.max(top, Math.min(preferredTop, bottom - menu.height - 8))}px`;
+  }
+
   function renderHistory() {
     closeHistoryActions();
     historyList.replaceChildren();
+    pinnedList.replaceChildren();
+    pinnedChats.hidden = !conversations.some(chat => chat.pinned);
     if (storageFailed) historyList.append(element("p", "Браузер не сохранил историю."));
-    if (!conversations.length) historyList.append(element("p", "Здесь появятся ваши чаты."));
+    if (!conversations.some(chat => !chat.pinned)) historyList.append(element("p", "Нет недавних чатов."));
     for (const chat of conversations) {
       const button = element("button", undefined, "history-item");
       button.type = "button";
@@ -302,9 +329,7 @@ function mount(root, panel) {
         openHistoryActions = {actions, trigger};
         trigger.setAttribute("aria-expanded", "true");
         actions.hidden = false;
-        actions.classList.remove("above");
-        const scrollArea = historyList.parentElement.getBoundingClientRect();
-        actions.classList.toggle("above", actions.getBoundingClientRect().bottom > scrollArea.bottom);
+        positionHistoryActions();
       });
       const pin = element("button", chat.pinned ? "Открепить" : "Закрепить", "quiet");
       pin.type = "button";
@@ -328,7 +353,7 @@ function mount(root, panel) {
       });
       actions.append(pin, remove);
       row.append(button, trigger, actions);
-      historyList.append(row);
+      (chat.pinned ? pinnedList : historyList).append(row);
     }
   }
 
@@ -377,6 +402,8 @@ function mount(root, panel) {
     closeHistoryActions();
     historyToggle.setAttribute("aria-expanded", "false");
   });
+  historyScroll.addEventListener("scroll", positionHistoryActions, {passive: true});
+  window.visualViewport?.addEventListener("resize", positionHistoryActions);
   historyPanel.addEventListener("pointerdown", event => {
     if (openHistoryActions && !event.target.closest(".history-more, .history-actions")) closeHistoryActions();
   });
@@ -493,6 +520,7 @@ function mount(root, panel) {
     ++authRequest;
     panel.onHassReady = undefined;
     window.removeEventListener("popstate", onNavigation);
+    window.visualViewport?.removeEventListener("resize", positionHistoryActions);
   };
 
   function showAuth(state) {
@@ -503,8 +531,7 @@ function mount(root, panel) {
     const wasAuthenticated = authenticated;
     authenticated = state.state === "signed_in" || state.state === "api_key";
     authPanel.hidden = authenticated;
-    scrollRegion.hidden = !authenticated;
-    footer.hidden = !authenticated;
+    chatSurface.hidden = !authenticated;
     historyToggle.hidden = !authenticated;
     logout.hidden = state.state !== "signed_in";
     if (authenticated) {
