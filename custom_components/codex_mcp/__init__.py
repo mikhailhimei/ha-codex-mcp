@@ -17,11 +17,11 @@ from .const import DOMAIN
 from .runner import CodexError
 
 PANEL = "codex-mcp"
-ASSETS = "/codex_mcp_assets/v14"
+ASSETS = "/codex_mcp_assets/v15"
 SCHEMA = vol.Schema({
     vol.Optional("command", default=""): vol.All(cv.string, vol.Length(max=500)),
     vol.Required("prompt"): vol.All(cv.string, str.strip, vol.Length(min=1, max=8000)),
-    vol.Optional("allow_control", default=False): cv.boolean,
+    vol.Optional("allow_control", default=True): cv.boolean,
 })
 HISTORY = vol.All([
     {vol.Required("role"): vol.In(("user", "assistant")), vol.Required("text"): vol.All(str, vol.Length(max=8000))}
@@ -30,7 +30,7 @@ HISTORY = vol.All([
 
 @websocket_api.websocket_command({
     vol.Required("type"): "codex_mcp/request",
-    vol.Required("action"): vol.In(("status", "login", "logout", "chat", "result")),
+    vol.Required("action"): vol.In(("status", "login", "logout", "chat", "result", "cancel")),
     vol.Optional("command", default=""): vol.All(str, vol.Length(max=500)),
     vol.Optional("prompt"): vol.All(str, str.strip, vol.Length(min=1, max=8000)),
     vol.Optional("history", default=list): HISTORY,
@@ -53,6 +53,8 @@ async def request(hass, connection, message):
             )
         elif action == "result" and "job" in message:
             result = backend.result(user_id, message["job"])
+        elif action == "cancel" and "job" in message:
+            result = backend.cancel(user_id, message["job"])
         elif action in ("status", "login", "logout"):
             result = await backend.account(user_id, action)
         else:
@@ -95,9 +97,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if user is None or not user.is_admin:
                 raise HomeAssistantError("Действие Codex MCP доступно администраторам.")
         try:
-            result = await backend.ask(
-                call.data["command"], call.data["prompt"],
-                control_context=call.context if call.data["allow_control"] else None,
+            result = await backend.ask_from_script(
+                call.data["command"], call.data["prompt"], call.context, call.data["allow_control"]
             )
             return {key: value for key, value in result.items() if key != "draft"}
         except (CodexError, InstallError) as err:

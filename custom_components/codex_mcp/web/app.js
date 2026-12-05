@@ -68,7 +68,6 @@ function mount(root, panel) {
   const form = root.querySelector("#composer");
   const prompt = root.querySelector("#prompt");
   const composerStatus = root.querySelector("#composer-status");
-  const send = root.querySelector("#send");
   const welcome = root.querySelector("#welcome");
   const messages = root.querySelector("#messages");
   const scrollRegion = root.querySelector("#scroll-region");
@@ -140,7 +139,7 @@ function mount(root, panel) {
     return error.body?.message || error.message || error.error || "Home Assistant отклонил изменение.";
   }
 
-  async function saveDraft(draft) {
+  async function saveDraft(draft, signal) {
     if (!["automation", "script"].includes(draft.kind) || !/^[A-Za-z0-9_-]{1,128}$/.test(draft.key)) {
       throw new Error("Недопустимый ключ конфигурации.");
     }
@@ -154,6 +153,7 @@ function mount(root, panel) {
     if (JSON.stringify(normalized(current)) !== JSON.stringify(normalized(draft.before))) {
       throw new Error("Конфигурация изменилась. Подготовьте новый проект.");
     }
+    signal?.throwIfAborted();
     try {
       await panel.hass.callApi("POST", path, draft.after);
     } catch (error) {
@@ -230,7 +230,6 @@ function mount(root, panel) {
     const turns = current?.turns || [];
     messages.hidden = turns.length === 0;
     welcome.hidden = !messages.hidden;
-    send.disabled = Boolean(current && requests.has(current.id));
     for (const turn of turns) {
       addMessage("user", "Вы", turn.question);
       if (turn.answer !== undefined) {
@@ -241,9 +240,11 @@ function mount(root, panel) {
           response.append(element("p", items.join(" · "), "save-status"));
         }
         if (turn.draft) response.append(renderDraft(turn));
+      } else if (turn.cancelled) {
+        addMessage("assistant", "Codex", "Запрос отменён.");
       } else if (turn.error) {
         addMessage("assistant error", "Codex", turn.error);
-      } else if (requests.has(current.id)) {
+      } else if (requests.get(current.id)?.turn === turn) {
         const pending = addMessage("assistant", "Codex", "Обрабатываю запрос…");
         const indicator = element("span", undefined, "pending-spinner");
         indicator.setAttribute("aria-hidden", "true");
@@ -262,7 +263,7 @@ function mount(root, panel) {
   function trimHistory() {
     conversations.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || lastUsed(b) - lastUsed(a));
     const excess = conversations.splice(HISTORY_LIMIT);
-    for (const chat of excess) requests.get(chat.id)?.abort();
+    for (const chat of excess) cancelRequest(chat.id);
   }
 
   let openHistoryActions;
@@ -345,7 +346,7 @@ function mount(root, panel) {
       remove.setAttribute("aria-label", `Удалить чат «${chat.title}»`);
       remove.addEventListener("click", () => {
         if (!window.confirm(`Удалить чат «${chat.title}»?`)) return;
-        requests.get(chat.id)?.abort();
+        cancelRequest(chat.id);
         conversations = conversations.filter(item => item !== chat);
         if (current === chat) selectChat(null);
         else persist();
@@ -436,10 +437,19 @@ function mount(root, panel) {
     prompt.focus();
   });
 
+  function cancelRequest(chatId) {
+    const request = requests.get(chatId);
+    if (!request) return;
+    requests.delete(chatId);
+    request.turn.cancelled = true;
+    request.controller.abort();
+    if (request.job) void api("cancel", {job: request.job}).catch(() => {});
+  }
+
   form.addEventListener("submit", async event => {
     event.preventDefault();
     const text = prompt.value.trim();
-    if (!authenticated || !text || (current && requests.has(current.id))) return;
+    if (!authenticated || !text) return;
     if (!current && conversations.length >= HISTORY_LIMIT && conversations.every(chat => chat.pinned)) {
       composerStatus.textContent = "Закреплены все 20 чатов. Открепите или удалите один, чтобы начать новый.";
       composerStatus.hidden = false;
@@ -451,7 +461,8 @@ function mount(root, panel) {
       title: text.replace(/\s+/g, " ").slice(0, 100),
       turns: [],
     };
-    const previous = chat.turns.filter(turn => typeof turn.answer === "string").slice(-6)
+    for (const chatId of requests.keys()) cancelRequest(chatId);
+    const previous = chat.turns.filter(turn => typeof turn.answer === "string" && !turn.cancelled && !turn.failed && !turn.saveError).slice(-6)
       .flatMap(turn => [{role: "user", text: turn.question.slice(0, 8000)},
         {role: "assistant", text: turn.answer.slice(0, 8000)}]);
     const turn = {question: text};
@@ -463,11 +474,17 @@ function mount(root, panel) {
     current = chat;
     prompt.value = "";
     const controller = new AbortController();
-    requests.set(chat.id, controller);
+    const request = {controller, turn};
+    requests.set(chat.id, request);
     persist();
     renderChat();
     try {
       const {job} = await api("chat", {prompt: text, history: previous, allow_control: true});
+      request.job = job;
+      if (controller.signal.aborted) {
+        void api("cancel", {job}).catch(() => {});
+        return;
+      }
       let data;
       do {
         await new Promise(resolve => setTimeout(resolve, 1000));
@@ -475,24 +492,29 @@ function mount(root, panel) {
         data = await api("result", {job});
       } while (data.pending);
       if (controller.signal.aborted) return;
+      if (data.cancelled) {
+        turn.cancelled = true;
+        return;
+      }
       turn.answer = data.answer;
       turn.actions = data.actions;
+      turn.failed = data.failed;
       if (data.draft) {
         turn.draft = data.draft;
         try {
-          await saveDraft(data.draft);
+          await saveDraft(data.draft, controller.signal);
           turn.saved = true;
           turn.savedAutomatically = true;
         } catch (error) {
-          turn.saveError = error.message;
+          if (!controller.signal.aborted) turn.saveError = error.message;
         }
       }
     } catch (error) {
       if (controller.signal.aborted) return;
       turn.error = error.message;
-      if (current === chat && !prompt.value) prompt.value = text;
+      if (request.job) void api("cancel", {job: request.job}).catch(() => {});
     } finally {
-      requests.delete(chat.id);
+      if (requests.get(chat.id) === request) requests.delete(chat.id);
       if (!controller.signal.aborted) {
         persist();
         if (current === chat) renderChat();
@@ -515,7 +537,8 @@ function mount(root, panel) {
   let authRequest = 0;
 
   panel.dispose = () => {
-    for (const controller of requests.values()) controller.abort();
+    for (const chatId of requests.keys()) cancelRequest(chatId);
+    persist();
     clearTimeout(authTimer);
     ++authRequest;
     panel.onHassReady = undefined;

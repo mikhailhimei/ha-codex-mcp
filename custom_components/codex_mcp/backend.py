@@ -42,6 +42,7 @@ class Backend:
         self.options = dict(entry.options)
         self.login = Login(self.options.get("openai_api_key", ""), storage / "account", self.binary.path)
         self.jobs = {}
+        self.script_tasks = {}
         self.active_asks = 0
         self.slots = asyncio.Semaphore(2)
 
@@ -98,10 +99,45 @@ class Backend:
                         return {
                             "answer": f"{err} Проверьте результаты уже отправленных действий.",
                             "actions": control.actions,
+                            "failed": True,
                         }
                     raise
             finally:
                 self.active_asks -= 1
+
+    @staticmethod
+    def stop_task(task):
+        if not task.done() and not task.cancelling():
+            task.cancel()
+
+    async def after_cancel(self, previous, command, prompt, history=None, **kwargs):
+        if previous:
+            await asyncio.shield(asyncio.gather(*previous, return_exceptions=True))
+        return await self.ask(command, prompt, history, **kwargs)
+
+    async def ask_from_script(self, command, prompt, context, allow_control):
+        options = {"control_context": context if allow_control else None}
+        owner = context.user_id
+        if not owner:
+            return await self.ask(command, prompt, **options)
+
+        pending = self.script_tasks.setdefault(owner, set())
+        for task in pending:
+            self.stop_task(task)
+        task = self.hass.async_create_background_task(
+            self.after_cancel(tuple(pending), command, prompt, **options), "Codex MCP script"
+        )
+        pending.add(task)
+        try:
+            return await task
+        except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                raise
+            raise CodexError("Запрос отменён новым запросом.") from None
+        finally:
+            pending.discard(task)
+            if not pending:
+                self.script_tasks.pop(owner, None)
 
     def start(self, owner, command, prompt, history, allow_control=False):
         now = monotonic()
@@ -114,10 +150,15 @@ class Backend:
             if oldest is None:
                 raise CodexError("Очередь чата заполнена.")
             del self.jobs[oldest]
+        previous = tuple(task for user, task, _ in self.jobs.values() if user == owner and not task.done())
+        for task in previous:
+            self.stop_task(task)
         key = secrets.token_urlsafe(24)
         task = self.hass.async_create_background_task(
-            self.ask(command, prompt, history, chat=True,
-                     control_context=Context(user_id=owner) if allow_control else None),
+            self.after_cancel(
+                previous, command, prompt, history, chat=True,
+                control_context=Context(user_id=owner) if allow_control else None,
+            ),
             "Codex MCP chat"
         )
         task.add_done_callback(self.observe)
@@ -129,11 +170,21 @@ class Backend:
         if not task.cancelled():
             task.exception()
 
-    def result(self, owner, key):
+    def job_task(self, owner, key):
         job = self.jobs.get(key)
         if job is None or job[0] != owner or monotonic() - job[2] >= JOB_LIFETIME:
             raise CodexError("Запрос больше недоступен.")
-        return job[1].result() if job[1].done() else {"pending": True}
+        return job[1]
+
+    def cancel(self, owner, key):
+        self.stop_task(self.job_task(owner, key))
+        return {"cancelled": True}
+
+    def result(self, owner, key):
+        task = self.job_task(owner, key)
+        if task.cancelled() or task.cancelling():
+            return {"cancelled": True}
+        return task.result() if task.done() else {"pending": True}
 
     async def account(self, owner, action):
         async with self.login.lock:
@@ -159,7 +210,8 @@ class Backend:
     async def close(self):
         await self.login.cancel()
         tasks = [job[1] for job in self.jobs.values()]
+        tasks.extend(task for pending in self.script_tasks.values() for task in pending)
         for task in tasks:
-            task.cancel()
+            self.stop_task(task)
         await asyncio.gather(*tasks, return_exceptions=True)
         self.jobs.clear()

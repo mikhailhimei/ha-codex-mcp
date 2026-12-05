@@ -19,6 +19,6 @@ ask:
     allow_control:
       name: Allow Home Assistant actions
       description: Allows Codex to call Home Assistant services for this request.
-      default: false
+      default: true
       selector:
         boolean:
