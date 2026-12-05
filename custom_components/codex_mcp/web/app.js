@@ -208,9 +208,57 @@ function mount(root, panel) {
     return card;
   }
 
+  function draftStore() {
+    const userId = panel.hass?.user?.id;
+    if (!userId) return null;
+    const key = `codex-mcp:drafts:v1:${userId}`;
+    const cookieName = "codex_mcp_draft_session";
+    const readSession = () => document.cookie.split("; ")
+      .find(item => item.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
+    let session = readSession();
+    if (!session) {
+      session = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        byte => byte.toString(16).padStart(2, "0")).join("");
+      const secure = location.protocol === "https:" ? "; Secure" : "";
+      document.cookie = `${cookieName}=${session}; Path=/; SameSite=Strict${secure}`;
+      if (readSession() !== session) session = undefined;
+    }
+    const storage = session ? localStorage : sessionStorage;
+    const stored = JSON.parse(storage.getItem(key));
+    const drafts = stored?.session === session ? stored?.drafts : {};
+    if (stored && stored.session !== session) storage.removeItem(key);
+    return {key, session, storage, drafts: drafts || {}};
+  }
+
+  function saveInputDraft(chat, text) {
+    try {
+      const store = draftStore();
+      if (!store) return;
+      const {key, session, storage, drafts} = store;
+      const id = chat?.id ?? "new";
+      if (text) drafts[id] = text;
+      else delete drafts[id];
+      if (Object.keys(drafts).length) storage.setItem(key, JSON.stringify({session, drafts}));
+      else storage.removeItem(key);
+    } catch {
+      // Storage can be unavailable in a restricted browser session.
+    }
+  }
+
+  function restoreInputDraft() {
+    try {
+      prompt.value = draftStore()?.drafts[current?.id ?? "new"] ?? "";
+    } catch {
+      prompt.value = "";
+    }
+  }
+
+  prompt.addEventListener("input", () => saveInputDraft(current, prompt.value));
+
   root.querySelectorAll("[data-prompt]").forEach(button => {
     button.addEventListener("click", () => {
       prompt.value = button.dataset.prompt;
+      saveInputDraft(current, prompt.value);
       prompt.focus();
     });
   });
@@ -270,7 +318,10 @@ function mount(root, panel) {
   function trimHistory() {
     conversations.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || lastUsed(b) - lastUsed(a));
     const excess = conversations.splice(HISTORY_LIMIT);
-    for (const chat of excess) cancelRequest(chat.id);
+    for (const chat of excess) {
+      cancelRequest(chat.id);
+      saveInputDraft(chat, "");
+    }
   }
 
   let openHistoryActions;
@@ -354,6 +405,7 @@ function mount(root, panel) {
       remove.addEventListener("click", () => {
         if (!window.confirm(`Удалить чат «${chat.title}»?`)) return;
         cancelRequest(chat.id);
+        saveInputDraft(chat, "");
         conversations = conversations.filter(item => item !== chat);
         if (current === chat) selectChat(null);
         else persist();
@@ -371,7 +423,7 @@ function mount(root, panel) {
       chat.lastUsed = Date.now();
       trimHistory();
     }
-    form.reset();
+    restoreInputDraft();
     composerStatus.hidden = true;
     persist();
     renderChat();
@@ -483,8 +535,11 @@ function mount(root, panel) {
     chat.lastUsed = chat.updated;
     conversations = [chat, ...conversations.filter(item => item !== chat)];
     trimHistory();
+    if (!retryTurn) {
+      saveInputDraft(current, "");
+      prompt.value = "";
+    }
     current = chat;
-    if (!retryTurn) prompt.value = "";
     const controller = new AbortController();
     const request = {controller, turn};
     requests.set(chat.id, request);
@@ -571,7 +626,10 @@ function mount(root, panel) {
     logout.hidden = state.state !== "signed_in";
     if (authenticated) {
       logoutStatus.hidden = true;
-      if (!wasAuthenticated) renderChat();
+      if (!wasAuthenticated) {
+        restoreInputDraft();
+        renderChat();
+      }
     } else if (state.state === "pending") {
       authStatus.textContent = state.own_session
         ? (state.code ? "Ожидаю подтверждения входа…" : "Запрашиваю код устройства…")
