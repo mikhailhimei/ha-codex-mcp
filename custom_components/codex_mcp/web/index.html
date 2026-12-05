@@ -20,12 +20,12 @@
         <button class="quiet icon-button" id="history-close" type="button" aria-label="Закрыть меню">×</button>
       </div>
       <button class="quiet drawer-new" id="reset" type="button">Начать новый диалог</button>
-      <details class="history-folder">
-        <summary>История чатов</summary>
+      <section class="history-section" aria-labelledby="history-heading">
+        <h3 id="history-heading">История чатов</h3>
         <div id="history-list"></div>
-      </details>
+      </section>
       <div class="drawer-footer">
-        <button class="quiet logout" id="logout" type="button" hidden>Выйти из аккаунта</button>
+        <button class="logout" id="logout" type="button" hidden>Выйти из аккаунта</button>
         <p id="logout-status" role="status" hidden></p>
       </div>
     </dialog>

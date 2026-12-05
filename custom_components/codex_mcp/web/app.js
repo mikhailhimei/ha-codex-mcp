@@ -262,7 +262,19 @@ function mount(root, panel) {
     for (const chat of excess) requests.get(chat.id)?.abort();
   }
 
+  let openHistoryActions;
+
+  function closeHistoryActions(restoreFocus = false) {
+    if (!openHistoryActions) return;
+    const {actions, trigger} = openHistoryActions;
+    openHistoryActions = undefined;
+    actions.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus) trigger.focus();
+  }
+
   function renderHistory() {
+    closeHistoryActions();
     historyList.replaceChildren();
     if (storageFailed) historyList.append(element("p", "Браузер не сохранил историю."));
     if (!conversations.length) historyList.append(element("p", "Здесь появятся ваши чаты."));
@@ -270,16 +282,30 @@ function mount(root, panel) {
       const button = element("button", undefined, "history-item");
       button.type = "button";
       if (chat === current) button.setAttribute("aria-current", "true");
-      const updated = new Date(chat.updated).toLocaleString(undefined, {
-        day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
-      });
-      button.append(element("span", chat.title), element("small", updated));
+      button.textContent = chat.title;
+      button.title = chat.title;
       button.addEventListener("click", () => {
         selectChat(chat);
         closeDrawer();
       });
       const row = element("div", undefined, "history-row");
+      const trigger = element("button", "⋯", "history-more");
+      trigger.type = "button";
+      trigger.setAttribute("aria-label", `Действия чата «${chat.title}»`);
+      trigger.setAttribute("aria-expanded", "false");
       const actions = element("div", undefined, "history-actions");
+      actions.hidden = true;
+      trigger.addEventListener("click", () => {
+        const wasOpen = openHistoryActions?.trigger === trigger;
+        closeHistoryActions();
+        if (wasOpen) return;
+        openHistoryActions = {actions, trigger};
+        trigger.setAttribute("aria-expanded", "true");
+        actions.hidden = false;
+        actions.classList.remove("above");
+        const scrollArea = historyList.parentElement.getBoundingClientRect();
+        actions.classList.toggle("above", actions.getBoundingClientRect().bottom > scrollArea.bottom);
+      });
       const pin = element("button", chat.pinned ? "Открепить" : "Закрепить", "quiet");
       pin.type = "button";
       pin.setAttribute("aria-pressed", String(Boolean(chat.pinned)));
@@ -301,7 +327,7 @@ function mount(root, panel) {
         renderHistory();
       });
       actions.append(pin, remove);
-      row.append(button, actions);
+      row.append(button, trigger, actions);
       historyList.append(row);
     }
   }
@@ -347,10 +373,17 @@ function mount(root, panel) {
     historyToggle.setAttribute("aria-expanded", "true");
   });
   root.querySelector("#history-close").addEventListener("click", closeDrawer);
-  historyPanel.addEventListener("close", () => historyToggle.setAttribute("aria-expanded", "false"));
+  historyPanel.addEventListener("close", () => {
+    closeHistoryActions();
+    historyToggle.setAttribute("aria-expanded", "false");
+  });
+  historyPanel.addEventListener("pointerdown", event => {
+    if (openHistoryActions && !event.target.closest(".history-more, .history-actions")) closeHistoryActions();
+  });
   historyPanel.addEventListener("cancel", event => {
     event.preventDefault();
-    closeDrawer();
+    if (openHistoryActions) closeHistoryActions(true);
+    else closeDrawer();
   });
   historyPanel.addEventListener("click", event => {
     if (event.target !== historyPanel) return;
