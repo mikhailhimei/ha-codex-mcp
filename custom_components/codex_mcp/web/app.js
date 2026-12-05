@@ -304,7 +304,7 @@ function mount(root, panel) {
     pinnedList.replaceChildren();
     pinnedChats.hidden = !conversations.some(chat => chat.pinned);
     if (storageFailed) historyList.append(element("p", "Браузер не сохранил историю."));
-    if (!conversations.some(chat => !chat.pinned)) historyList.append(element("p", "Нет недавних чатов."));
+    if (!conversations.some(chat => !chat.pinned)) historyList.append(element("p", "Нет недавних чатов.", "history-empty"));
     for (const chat of conversations) {
       const button = element("button", undefined, "history-item");
       button.type = "button";

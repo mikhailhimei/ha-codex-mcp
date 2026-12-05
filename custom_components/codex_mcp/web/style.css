@@ -212,10 +212,11 @@ footer { margin-bottom: 10px; }
 .new-chat-icon { font-size: 1.15rem; color: var(--mint); }
 .history-section {
   flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain;
+  --history-label-size: .78rem;
 }
 .history-section > section + section { margin-top: 8px; }
 .history-section h3 {
-  margin: 10px 9px 0; color: var(--muted); font-size: .78rem; font-weight: 600;
+  margin: 10px 9px 0; color: var(--muted); font-size: var(--history-label-size); font-weight: 600;
 }
 .drawer-footer {
   flex: 0 0 auto; padding: 6px 0; text-align: center;
@@ -227,6 +228,7 @@ footer { margin-bottom: 10px; }
 .logout:hover { color: #ffb4b1; }
 #logout-status { margin: 6px 2px 0; color: var(--muted); font-size: .85rem; }
 #history-list > p { margin: 6px 4px; color: var(--muted); }
+.history-empty { font-size: var(--history-label-size); text-align: center; }
 .history-item {
   width: 100%; min-width: 0; min-height: 40px; padding: 0 8px;
   text-align: start; color: inherit; background: transparent; border: 0;
