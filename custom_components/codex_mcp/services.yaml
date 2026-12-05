@@ -22,3 +22,8 @@ ask:
       default: true
       selector:
         boolean:
+    request_id:
+      name: Previous request ID
+      description: Continue from the request ID returned by an earlier call.
+      selector:
+        text:

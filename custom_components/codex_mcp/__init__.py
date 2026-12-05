@@ -22,6 +22,7 @@ SCHEMA = vol.Schema({
     vol.Optional("command", default=""): vol.All(cv.string, vol.Length(max=500)),
     vol.Required("prompt"): vol.All(cv.string, str.strip, vol.Length(min=1, max=8000)),
     vol.Optional("allow_control", default=True): cv.boolean,
+    vol.Optional("request_id"): vol.All(cv.string, str.strip, vol.Length(min=1, max=64)),
 })
 HISTORY = vol.All([
     {vol.Required("role"): vol.In(("user", "assistant")), vol.Required("text"): vol.All(str, vol.Length(max=8000))}
@@ -98,7 +99,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 raise HomeAssistantError("Действие Codex MCP доступно администраторам.")
         try:
             result = await backend.ask_from_script(
-                call.data["command"], call.data["prompt"], call.context, call.data["allow_control"]
+                call.data["command"], call.data["prompt"], call.context, call.data["allow_control"],
+                call.data.get("request_id"),
             )
             return {key: value for key, value in result.items() if key != "draft"}
         except (CodexError, InstallError) as err:

@@ -27,6 +27,10 @@
         "allow_control": {
           "name": "Разрешить действия Home Assistant",
           "description": "Разрешает Codex вызывать действия Home Assistant в рамках запроса."
+        },
+        "request_id": {
+          "name": "ID предыдущего запроса",
+          "description": "Передайте request_id из ответа предыдущего вызова, чтобы продолжить с его контекстом."
         }
       }
     }

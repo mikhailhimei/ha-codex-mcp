@@ -10,6 +10,7 @@ from homeassistant.core import Context
 from homeassistant.config import AUTOMATION_CONFIG_PATH, SCRIPT_CONFIG_PATH
 from homeassistant.helpers import area_registry, device_registry, entity_registry
 from homeassistant.helpers.json import json_dumps
+from homeassistant.helpers.storage import Store
 from homeassistant.util.yaml import load_yaml
 
 from .binary import Binary
@@ -19,6 +20,8 @@ from .runner import CodexError, run_codex
 
 JOB_LIFETIME = 1800
 MAX_JOBS = 24
+MAX_SCRIPT_REQUESTS = 100
+MAX_CONTEXT_MESSAGES = 12
 
 
 def read_editable(automation_file, script_file):
@@ -43,6 +46,9 @@ class Backend:
         self.login = Login(self.options.get("openai_api_key", ""), storage / "account", self.binary.path)
         self.jobs = {}
         self.script_tasks = {}
+        self.script_store = Store(hass, 1, "codex_mcp.request_history", private=True, atomic_writes=True)
+        self.script_records = None
+        self.script_store_lock = asyncio.Lock()
         self.active_asks = 0
         self.slots = asyncio.Semaphore(2)
 
@@ -115,17 +121,55 @@ class Backend:
             await asyncio.shield(asyncio.gather(*previous, return_exceptions=True))
         return await self.ask(command, prompt, history, **kwargs)
 
-    async def ask_from_script(self, command, prompt, context, allow_control):
-        options = {"control_context": context if allow_control else None}
+    async def script_history(self):
+        if self.script_records is None:
+            self.script_records = await self.script_store.async_load() or []
+        return self.script_records
+
+    async def run_script_request(self, previous, command, prompt, context, allow_control, request_id):
+        if previous:
+            await asyncio.shield(asyncio.gather(*previous, return_exceptions=True))
+
+        owner = context.user_id
+        history = []
+        if request_id:
+            async with self.script_store_lock:
+                records = await self.script_history()
+                record = next((record for record in records if record["id"] == request_id and record["owner"] == owner), None)
+                if record is None:
+                    raise CodexError("Запрос с таким ID не найден или больше недоступен.")
+                history = record["history"]
+
+        result = await self.ask(
+            command, prompt, history, control_context=context if allow_control else None
+        )
+        if result.get("failed"):
+            return result
+
+        reply_id = secrets.token_urlsafe(18)
+        question = f"Команда: {command}\nЗапрос: {prompt}" if command else prompt
+        messages = [*history, {"role": "user", "text": question[:8000]},
+                    {"role": "assistant", "text": result["answer"][:8000]}]
+        async with self.script_store_lock:
+            records = await self.script_history()
+            updated = [*records[-(MAX_SCRIPT_REQUESTS - 1):], {
+                "id": reply_id, "owner": owner, "history": messages[-MAX_CONTEXT_MESSAGES:],
+            }]
+            await self.script_store.async_save(updated)
+            self.script_records = updated
+        return {**result, "request_id": reply_id}
+
+    async def ask_from_script(self, command, prompt, context, allow_control, request_id=None):
         owner = context.user_id
         if not owner:
-            return await self.ask(command, prompt, **options)
+            return await self.run_script_request((), command, prompt, context, allow_control, request_id)
 
         pending = self.script_tasks.setdefault(owner, set())
         for task in pending:
             self.stop_task(task)
         task = self.hass.async_create_background_task(
-            self.after_cancel(tuple(pending), command, prompt, **options), "Codex MCP script"
+            self.run_script_request(tuple(pending), command, prompt, context, allow_control, request_id),
+            "Codex MCP script"
         )
         pending.add(task)
         try:
