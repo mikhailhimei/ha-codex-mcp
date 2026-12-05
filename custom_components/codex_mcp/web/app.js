@@ -168,7 +168,7 @@ function mount(root, panel) {
     return details;
   }
 
-  function showDraft(turn) {
+  function renderDraft(turn) {
     const {draft, saved, saveError} = turn;
     const card = element("section", undefined, "draft");
     const kind = draft.kind === "automation" ? "автоматизация" : "сценарий";
@@ -205,7 +205,7 @@ function mount(root, panel) {
       }
     });
     card.append(apply, status);
-    messages.append(card);
+    return card;
   }
 
   root.querySelectorAll("[data-prompt]").forEach(button => {
@@ -234,13 +234,13 @@ function mount(root, panel) {
     for (const turn of turns) {
       addMessage("user", "Вы", turn.question);
       if (turn.answer !== undefined) {
-        addMessage("assistant", "Codex", turn.answer);
+        const response = addMessage("assistant", "Codex", turn.answer);
         if (turn.actions?.length) {
           const labels = {completed: "выполнено", error: "ошибка", unconfirmed: "не подтверждено"};
           const items = turn.actions.map(action => `${action.service} — ${labels[action.status] || labels.unconfirmed}`);
-          messages.append(element("p", items.join(" · "), "save-status"));
+          response.append(element("p", items.join(" · "), "save-status"));
         }
-        if (turn.draft) showDraft(turn);
+        if (turn.draft) response.append(renderDraft(turn));
       } else if (turn.error) {
         addMessage("assistant error", "Codex", turn.error);
       } else if (requests.has(current.id)) {
