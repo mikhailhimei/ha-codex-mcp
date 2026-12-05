@@ -232,8 +232,9 @@ function mount(root, panel) {
     welcome.hidden = !messages.hidden;
     for (const turn of turns) {
       addMessage("user", "Вы", turn.question);
+      let response;
       if (turn.answer !== undefined) {
-        const response = addMessage("assistant", "Codex", turn.answer);
+        response = addMessage("assistant", "Codex", turn.answer);
         if (turn.actions?.length) {
           const labels = {completed: "выполнено", error: "ошибка", unconfirmed: "не подтверждено"};
           const items = turn.actions.map(action => `${action.service} — ${labels[action.status] || labels.unconfirmed}`);
@@ -241,7 +242,7 @@ function mount(root, panel) {
         }
         if (turn.draft) response.append(renderDraft(turn));
       } else if (turn.cancelled) {
-        addMessage("assistant", "Codex", "Запрос отменён.");
+        response = addMessage("assistant", "Codex", "Запрос отменён.");
       } else if (turn.error) {
         addMessage("assistant error", "Codex", turn.error);
       } else if (requests.get(current.id)?.turn === turn) {
@@ -251,6 +252,12 @@ function mount(root, panel) {
         pending.querySelector("p").append(indicator);
       } else {
         addMessage("assistant error", "Codex", "Запрос прерван. Отправьте его ещё раз.");
+      }
+      if (turn.cancelled && turn === turns.at(-1)) {
+        const retry = element("button", "Повторить запрос", "quiet retry-request");
+        retry.type = "button";
+        retry.addEventListener("click", () => submitRequest(turn.question, turn));
+        response.append(retry);
       }
     }
     scrollToLatest();
@@ -446,10 +453,14 @@ function mount(root, panel) {
     if (request.job) void api("cancel", {job: request.job}).catch(() => {});
   }
 
-  form.addEventListener("submit", async event => {
+  form.addEventListener("submit", event => {
     event.preventDefault();
-    const text = prompt.value.trim();
+    void submitRequest(prompt.value.trim());
+  });
+
+  async function submitRequest(text, retryTurn) {
     if (!authenticated || !text) return;
+    if (retryTurn && current?.turns.at(-1) !== retryTurn) return;
     if (!current && conversations.length >= HISTORY_LIMIT && conversations.every(chat => chat.pinned)) {
       composerStatus.textContent = "Закреплены все 20 чатов. Открепите или удалите один, чтобы начать новый.";
       composerStatus.hidden = false;
@@ -466,13 +477,14 @@ function mount(root, panel) {
       .flatMap(turn => [{role: "user", text: turn.question.slice(0, 8000)},
         {role: "assistant", text: turn.answer.slice(0, 8000)}]);
     const turn = {question: text};
-    chat.turns = [...chat.turns.slice(-29), turn];
+    if (retryTurn) chat.turns[chat.turns.length - 1] = turn;
+    else chat.turns = [...chat.turns.slice(-29), turn];
     chat.updated = Date.now();
     chat.lastUsed = chat.updated;
     conversations = [chat, ...conversations.filter(item => item !== chat)];
     trimHistory();
     current = chat;
-    prompt.value = "";
+    if (!retryTurn) prompt.value = "";
     const controller = new AbortController();
     const request = {controller, turn};
     requests.set(chat.id, request);
@@ -521,7 +533,7 @@ function mount(root, panel) {
         if (historyPanel.open) renderHistory();
       }
     }
-  });
+  }
 
   renderChat();
 

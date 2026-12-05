@@ -124,6 +124,7 @@ textarea::placeholder, input::placeholder { color: #a8b9b2; }
   .pending-spinner { animation: none; }
 }
 .message.error p { color: #ffbdb3; }
+.retry-request { margin-top: 6px; padding-inline: 0; color: var(--mint); }
 .draft {
   margin: 12px 0 0; padding-top: 12px; border-top: 1px solid #d3ebda24;
 }
