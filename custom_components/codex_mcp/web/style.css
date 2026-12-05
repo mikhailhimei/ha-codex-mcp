@@ -29,16 +29,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
   height: 100%;
 }
 .topbar {
-  display: flex; align-items: center; justify-content: space-between;
+  display: grid; grid-template-columns: 42px minmax(0, 1fr) 42px; align-items: center;
   padding: 14px clamp(16px, 4vw, 48px);
 }
-.brand { display: flex; align-items: center; gap: 12px; }
+.brand { display: flex; justify-content: center; align-items: center; gap: 12px; text-align: center; }
 .brand strong, .brand small { display: block; }
 .brand small { color: var(--muted); font-size: .73rem; margin-top: 2px; }
-.mark, .hero-mark {
+.hero-mark {
   display: grid; place-items: center; color: var(--mint); font-weight: 700;
 }
-.mark { width: 38px; height: 38px; font-size: 1.25rem; }
 .quiet {
   display: flex; align-items: center; gap: 6px; min-height: 42px; color: #dcebe3;
   border: 0; padding: 0 13px; background: transparent; font-size: .85rem;
@@ -161,7 +160,18 @@ footer { margin-bottom: 10px; }
   .brand { gap: 7px; }
 }
 
-#ha-menu { display: inline-grid; }
+/* Reset native button chrome, including the tap highlight in mobile WebViews. */
+.menu-toggle {
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  min-height: 42px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.menu-toggle:focus:not(:focus-visible) { outline: none; }
+.menu-toggle:hover .burger,
+.menu-toggle[aria-expanded="true"] .burger { color: var(--mint); }
 .icon-button {
   width: 42px; min-width: 42px; padding: 0; display: inline-grid; place-items: center;
   font-size: 1.25rem;
@@ -212,7 +222,6 @@ footer { margin-bottom: 10px; }
 @media (max-width: 500px) {
   .topbar { padding-inline: 10px; gap: 6px; }
   .brand { gap: 7px; }
-  .mark { display: none; }
   .top-actions { gap: 4px; }
   textarea { font-size: 16px; }
 }
