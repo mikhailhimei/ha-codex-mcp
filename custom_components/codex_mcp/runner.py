@@ -16,7 +16,7 @@ class CodexError(Exception):
     """A request could not be completed."""
 
 
-async def run_codex(options, command, prompt, history, snapshot, auth_home, binary, control=None):
+async def run_codex(options, command, prompt, history, snapshot, auth_home, binary, control=None, *, image=None):
     key = options.get("openai_api_key", "").strip()
     if not key and not (auth_home / "auth.json").is_file():
         raise CodexError("Откройте панель Codex и войдите через ChatGPT.")
@@ -97,6 +97,12 @@ async def run_codex(options, command, prompt, history, snapshot, auth_home, bina
         ]
         if options.get("model"):
             argv.extend(["--model", options["model"]])
+        if image is not None:
+            if snapshot is not None or control or len(image) > 1500000 or not image.startswith(b"\xff\xd8\xff"):
+                raise CodexError("Ожидается JPEG без доступа к устройствам.")
+            photo = root / "input.jpg"
+            await asyncio.to_thread(photo.write_bytes, image)
+            argv.extend(["--image", str(photo)])
         argv.append("-")
         env = cli_environment(home, codex_home, binary)
         if key:

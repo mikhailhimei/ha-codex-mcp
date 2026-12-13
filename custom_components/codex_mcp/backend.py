@@ -13,7 +13,7 @@ from homeassistant.helpers.json import json_dumps
 from homeassistant.helpers.storage import Store
 from homeassistant.util.yaml import load_yaml
 
-from .binary import Binary
+from .binary import Binary, InstallError
 from .control import Control
 from .login import Login
 from .runner import CodexError, run_codex
@@ -82,7 +82,14 @@ class Backend:
             item["config_key"] = entry.unique_id
         return {"entities": list(inventory.values()), "configs": configs, "keys": {k: list(v) for k, v in configs.items()}}
 
-    async def ask(self, command, prompt, history=None, *, chat=False, control_context=None):
+    async def ask_image(self, command, prompt, image):
+        """Process a JPEG without home context or control tools."""
+        try:
+            return await self.ask(command, prompt, image=image)
+        except (InstallError, CodexError) as err:
+            raise ValueError(str(err)) from err
+
+    async def ask(self, command, prompt, history=None, *, chat=False, control_context=None, image=None):
         if self.slots.locked():
             raise CodexError("Codex занят. Повторите запрос через некоторое время.")
         async with self.slots:
@@ -98,7 +105,8 @@ class Backend:
                 control = Control(self.hass, control_context) if control_context else None
                 try:
                     return await run_codex(
-                        self.options, command, prompt, history, snapshot, self.login.home, self.binary.path, control
+                        self.options, command, prompt, history, snapshot, self.login.home, self.binary.path, control,
+                        **({"image": image} if image is not None else {}),
                     )
                 except CodexError as err:
                     if control and control.actions:

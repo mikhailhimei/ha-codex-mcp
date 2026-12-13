@@ -4,7 +4,7 @@
 
 ## Установка через HACS
 
-1. В HACS добавьте пользовательский репозиторий `https://github.com/mikhailhimei/ha-codex-mcp` в категории **Интеграция**. Скачайте **Codex MCP** версии **1.2.14** и перезапустите Home Assistant Core.
+1. В HACS добавьте пользовательский репозиторий `https://github.com/mikhailhimei/ha-codex-mcp` в категории **Интеграция**. Скачайте **Codex MCP** версии **1.2.15** и перезапустите Home Assistant Core.
 2. Откройте **Настройки → Устройства и службы → Добавить интеграцию → Codex MCP**. Если интеграция уже была настроена, этот шаг можно пропустить.
 3. Откройте **Codex** в боковом меню под администратором. Нажмите **Войти через ChatGPT**, откройте страницу OpenAI и введите одноразовый код. Если ChatGPT просит разрешить вход по коду устройства, включите его в настройках безопасности аккаунта и повторите вход.
 
@@ -68,3 +68,7 @@ sequence:
 - [Установка пользовательского репозитория HACS](https://www.hacs.xyz/docs/faq/custom_repositories/)
 - [Ответы от действий Home Assistant](https://www.home-assistant.io/docs/scripts/service-calls/#use-templates-to-handle-response-data)
 - [Codex CLI](https://developers.openai.com/codex/cli/reference)
+
+### Рецепты по фото
+
+С версии 1.2.15 [Рецепты](https://github.com/mikhailhimei/ha-cooking) могут передать JPEG через внутренний метод `ask_image(command, prompt, image)`. Снимок отправляется в OpenAI. Нужна модель с поддержкой изображений. Запрос выполняется без данных о доме и управления устройствами. Временная копия снимка удаляется при выходе из обработчика. Обычное действие `codex_mcp.ask` по-прежнему принимает текст.
